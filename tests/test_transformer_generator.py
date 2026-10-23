@@ -27,13 +27,26 @@ def _module() -> ParsedDefinitionFile:
                         Field("single", "Expr"),
                         Field("children", "Expr", multiple=True),
                         Field("arguments", "Expr", multiple=True, fixed=True),
-                        Field("embedded", "Leaf", by_value=True),
+                        Field("embedded", "Leaf", by_value=True, traversal_skip=True),
                         Field("tooling_child", "Other", transient=True),
                         Field("scalar", "identifier"),
                     ),
                 ),
-                Node("ValueOnly", (Field("child", "Leaf", by_value=True),)),
-                Node("Holder", (Field("value_only", "ValueOnly", by_value=True),)),
+                Node(
+                    "ValueOnly",
+                    (Field("child", "Leaf", by_value=True, traversal_skip=True),),
+                ),
+                Node(
+                    "Holder",
+                    (
+                        Field(
+                            "value_only",
+                            "ValueOnly",
+                            by_value=True,
+                            traversal_skip=True,
+                        ),
+                    ),
+                ),
             ),
         ),
         (TypeMapping("identifier", "std::string"),),
@@ -156,8 +169,8 @@ def test_analysis_rejects_multiple_choice_membership_without_transformable_choic
                 Node(
                     "Root",
                     (
-                        Field("first", "First", by_value=True),
-                        Field("second", "Second", by_value=True),
+                        Field("first", "First", by_value=True, traversal_skip=True),
+                        Field("second", "Second", by_value=True, traversal_skip=True),
                     ),
                 ),
             ),
@@ -184,3 +197,27 @@ def test_transformer_rejects_direct_field_for_choice_returning_node() -> None:
 
     with pytest.raises(SemanticError, match="references node 'Leaf' directly"):
         analyze(parsed)
+
+
+def test_traversal_skip_omits_pointer_backed_field() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "syntax",
+            (
+                Node("Leaf"),
+                Node("Root", (Field("child", "Leaf", traversal_skip=True),)),
+            ),
+        ),
+        (),
+    )
+
+    generated = generate_transformer_cpp(
+        parsed, "syntax.hpp", "syntax_transformer.hpp"
+    )
+
+    assert "rewrite(std::unique_ptr<root> node)" in generated.header
+    assert "rewrite(std::unique_ptr<leaf> node)" not in generated.header
+    root_rewrite = generated.source[
+        generated.source.index("void transformer::rewrite_children(root& value)") :
+    ]
+    assert "value.child" not in root_rewrite

@@ -6,9 +6,13 @@ from silwright import (
     Choice,
     Enum,
     Field,
+    FieldReference,
+    Implementation,
+    ImplementationField,
     Module,
     Node,
     ParsedDefinitionFile,
+    PolicyApplication,
     SemanticError,
     Trait,
     TypeMapping,
@@ -48,6 +52,137 @@ def test_analysis_builds_shared_generator_metadata() -> None:
     assert tuple(item.name for item in validated.ordered_choices) == ("Expr",)
     assert validated.repeated_pointer_choices == ()
     assert {"Expr", "Leaf", "Branch"} <= validated.visitable_names
+
+
+def test_analysis_applies_implementation_fields_and_policies() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "syntax",
+            (
+                Node("Child"),
+                Node("Parent", (Field("child", "Child"),)),
+            ),
+        ),
+        (TypeMapping("scope", "scope_type"),),
+        implementation=Implementation(
+            "syntax",
+            (
+                ImplementationField(
+                    "Parent",
+                    Field(
+                        "scope",
+                        "scope",
+                        transient=True,
+                        traversal_skip=True,
+                    ),
+                ),
+            ),
+            (
+                PolicyApplication(
+                    ("storage:value", "traversal:skip"),
+                    (FieldReference("Parent", "child"),),
+                ),
+            ),
+        ),
+    )
+
+    validated = analyze(parsed)
+
+    parent = validated.declarations["Parent"]
+    assert isinstance(parent, Node)
+    assert parent.fields == (
+        Field("child", "Child", by_value=True, traversal_skip=True),
+        Field("scope", "scope", transient=True, traversal_skip=True),
+    )
+    header = generate_cpp(validated, "syntax.hpp").header
+    assert "child child;" in header
+    assert "scope_type scope;" in header
+
+
+@pytest.mark.parametrize(
+    ("implementation", "message"),
+    (
+        (
+            Implementation("other"),
+            "implementation targets module 'other', but the NDEF module is 'syntax'",
+        ),
+        (
+            Implementation(
+                "syntax",
+                policy_applications=(
+                    PolicyApplication(
+                        ("storage:weak",),
+                        (FieldReference("Parent", "child"),),
+                    ),
+                ),
+            ),
+            "unknown implementation policy 'storage:weak'",
+        ),
+        (
+            Implementation(
+                "syntax",
+                policy_applications=(
+                    PolicyApplication(
+                        ("storage:value",),
+                        (FieldReference("Parent", "missing"),),
+                    ),
+                ),
+            ),
+            "unknown implementation field Parent.missing",
+        ),
+        (
+            Implementation(
+                "syntax",
+                policy_applications=(
+                    PolicyApplication(
+                        ("storage:value",),
+                        (FieldReference("Missing", "child"),),
+                    ),
+                ),
+            ),
+            "unknown implementation field owner 'Missing'",
+        ),
+    ),
+)
+def test_analysis_rejects_invalid_implementation(
+    implementation: Implementation, message: str
+) -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "syntax",
+            (Node("Child"), Node("Parent", (Field("child", "Child"),))),
+        ),
+        (),
+        implementation=implementation,
+    )
+
+    with pytest.raises(SemanticError, match=re.escape(message)):
+        analyze(parsed)
+
+
+def test_value_storage_currently_requires_skipped_traversal() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "syntax",
+            (Node("Child"), Node("Parent", (Field("child", "Child"),))),
+        ),
+        (),
+        implementation=Implementation(
+            "syntax",
+            policy_applications=(
+                PolicyApplication(
+                    ("storage:value",),
+                    (FieldReference("Parent", "child"),),
+                ),
+            ),
+        ),
+    )
+
+    with pytest.raises(
+        SemanticError,
+        match="value field 'child' in Parent must currently use the traversal:skip policy",
+    ):
+        analyze(parsed)
 
 
 def test_all_generators_accept_one_validated_model() -> None:

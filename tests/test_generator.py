@@ -116,7 +116,18 @@ def test_generate_cpp_omits_list_alias_for_repeated_value_choice() -> None:
             (
                 Node("Leaf"),
                 Choice("Expr", ("Leaf",)),
-                Node("Block", (Field("body", "Expr", multiple=True, by_value=True),)),
+                Node(
+                    "Block",
+                    (
+                        Field(
+                            "body",
+                            "Expr",
+                            multiple=True,
+                            by_value=True,
+                            traversal_skip=True,
+                        ),
+                    ),
+                ),
             ),
         ),
         (),
@@ -189,8 +200,16 @@ def test_value_fields_are_embedded_and_dependency_ordered() -> None:
                 Node(
                     "FunctionDefinition",
                     (
-                        Field("head", "FunctionHead", by_value=True),
-                        Field("parameters", "Parameter", multiple=True, by_value=True),
+                        Field(
+                            "head", "FunctionHead", by_value=True, traversal_skip=True
+                        ),
+                        Field(
+                            "parameters",
+                            "Parameter",
+                            multiple=True,
+                            by_value=True,
+                            traversal_skip=True,
+                        ),
                     ),
                 ),
                 Node("FunctionHead", (Field("name", "identifier"),)),
@@ -213,8 +232,14 @@ def test_recursive_value_fields_are_rejected() -> None:
         Module(
             "bad",
             (
-                Node("First", (Field("second", "Second", by_value=True),)),
-                Node("Second", (Field("first", "First", by_value=True),)),
+                Node(
+                    "First",
+                    (Field("second", "Second", by_value=True, traversal_skip=True),),
+                ),
+                Node(
+                    "Second",
+                    (Field("first", "First", by_value=True, traversal_skip=True),),
+                ),
             ),
         ),
         (),
@@ -236,7 +261,13 @@ def test_optional_fields_use_optional_except_for_owned_node_pointers() -> None:
                     (
                         Field("name", "identifier", optional=True),
                         Field("kind", "Kind", optional=True),
-                        Field("embedded", "Child", by_value=True, optional=True),
+                        Field(
+                            "embedded",
+                            "Child",
+                            by_value=True,
+                            optional=True,
+                            traversal_skip=True,
+                        ),
                         Field("pointer", "Child", optional=True),
                     ),
                 ),

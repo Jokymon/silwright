@@ -7,6 +7,12 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 
 ## [Unreleased]
 
+### Added
+
+- Add optional `.nimpl` files for implementation-only fields and the `storage:value` and
+  `traversal:skip` field policies, including comma-separated application of multiple policies
+  to the same fields, separating C++ representation concerns from NDEF structure.
+
 ## [0.6.0] - 2026-10-23
 
 ### Added

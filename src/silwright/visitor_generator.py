@@ -178,7 +178,11 @@ def _render_node_visit(
     statements = ["    enter(value);"]
     for field in item.fields:
         target = declarations.get(field.type_name)
-        if field.by_value or field.transient or not isinstance(target, (Node, Choice)):
+        if (
+            field.traversal_skip
+            or field.transient
+            or not isinstance(target, (Node, Choice))
+        ):
             continue
         access = f"value.{field.name}"
         if field.multiple:

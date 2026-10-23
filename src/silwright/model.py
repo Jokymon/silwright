@@ -1,6 +1,7 @@
 """Syntax model for Silwright definition files."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 
 from silwright.diagnostics import SourceLocation
 
@@ -16,8 +17,9 @@ class Field:
     optional: bool = False
     transient: bool = False
     fixed: bool = False
-    location: SourceLocation | None = field(default=None, compare=False)
-    type_location: SourceLocation | None = field(default=None, compare=False)
+    traversal_skip: bool = False
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
+    type_location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +29,7 @@ class Node:
     name: str
     fields: tuple[Field, ...] = ()
     traits: tuple[str, ...] = ()
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +38,7 @@ class Trait:
 
     name: str
     fields: tuple[Field, ...] = ()
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +48,7 @@ class Choice:
     name: str
     alternatives: tuple[str, ...]
     all_traits: tuple[str, ...] = ()
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +57,7 @@ class Enum:
 
     name: str
     values: tuple[str, ...]
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 type Definition = Node | Trait | Choice | Enum
@@ -67,7 +69,7 @@ class Module:
 
     name: str
     definitions: tuple[Definition, ...]
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +78,43 @@ class TypeMapping:
 
     source_type: str
     cpp_type: str
-    location: SourceLocation | None = field(default=None, compare=False)
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class ImplementationField:
+    """A field added to a declaration by an implementation definition."""
+
+    owner_name: str
+    field: Field
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class FieldReference:
+    """A qualified field selected by an implementation policy."""
+
+    owner_name: str
+    field_name: str
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyApplication:
+    """One or more implementation policies applied to selected fields."""
+
+    policies: tuple[str, ...]
+    fields: tuple[FieldReference, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Implementation:
+    """Implementation additions and policies for one NDEF module."""
+
+    module_name: str
+    added_fields: tuple[ImplementationField, ...] = ()
+    policy_applications: tuple[PolicyApplication, ...] = ()
+    location: SourceLocation | None = dataclass_field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +124,7 @@ class ParsedDefinitionFile:
     module: Module
     type_mappings: tuple[TypeMapping, ...]
     backend_includes: tuple[str, ...] = ()
+    implementation: Implementation | None = None
 
 
 @dataclass(frozen=True, slots=True)

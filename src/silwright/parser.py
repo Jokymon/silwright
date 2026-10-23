@@ -1,4 +1,4 @@
-"""Parsers for node definitions and C++ backend mappings."""
+"""Parsers for node definitions, implementation definitions, and backend mappings."""
 
 from pathlib import Path
 
@@ -12,9 +12,13 @@ from silwright.model import (
     Definition,
     Enum,
     Field,
+    FieldReference,
+    Implementation,
+    ImplementationField,
     Module,
     Node,
     ParsedDefinitionFile,
+    PolicyApplication,
     Trait,
     TypeMapping,
 )
@@ -27,7 +31,7 @@ _NDEF_GRAMMAR = r"""
     node_def: "node" NAME trait_list? _NL+ field* "end" _NL+
     trait_def: "trait" NAME _NL+ field* "end" _NL+
     trait_list: "with" NAME ("," NAME)*
-    field: NAME ":" FIXED? (STAR | OPTIONAL)? VALUE? TRANSIENT? NAME _NL+
+    field: NAME ":" FIXED? (STAR | OPTIONAL)? NAME _NL+
     choice_def: "choice" NAME all_trait_list? _NL+ choice_option_list _NL+ "end" _NL+
     all_trait_list: "allwith" NAME ("," NAME)*
     enum_def: "enum" NAME _NL+ flexible_option_list _NL+ "end" _NL+
@@ -38,9 +42,28 @@ _NDEF_GRAMMAR = r"""
     STAR: "*"
     OPTIONAL: "?"
     FIXED.2: "fixed"
-    VALUE.2: "value"
-    TRANSIENT.2: "transient"
     _CHOICE_SEPARATOR.2: /\|[ \t]*(?:\r?\n[ \t]*)?|\r?\n[ \t]*\|[ \t]*(?:\r?\n[ \t]*)?/
+    _NL: /\r?\n/
+    %import common.WS_INLINE
+    %ignore WS_INLINE
+    %ignore /(?m:^[ \t]*\/\/[^\r\n]*(?:\r?\n|$))/
+    %ignore /\/\/[^\r\n]*/
+"""
+
+_NIMPL_GRAMMAR = r"""
+    start: _NL* implementation_decl _NL section*
+    implementation_decl: "implementation" "for" NAME
+    ?section: _NL | add_fields | policy_application
+    add_fields: "add" "fields" _NL (added_field | _NL)+ "end" _NL+
+    added_field: NAME "." NAME ":" FIXED? (STAR | OPTIONAL)? NAME _NL+
+    policy_application: "apply" POLICY ("," POLICY)* "for" _NL (field_reference | _NL)+ "end" _NL+
+    field_reference: NAME "." NAME _NL+
+
+    NAME: /[A-Za-z_][A-Za-z0-9_]*/
+    POLICY: /[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*/
+    STAR: "*"
+    OPTIONAL: "?"
+    FIXED.2: "fixed"
     _NL: /\r?\n/
     %import common.WS_INLINE
     %ignore WS_INLINE
@@ -64,6 +87,7 @@ _MAP_GRAMMAR = r"""
 """
 
 _NDEF_PARSER = Lark(_NDEF_GRAMMAR, parser="lalr", propagate_positions=True)
+_NIMPL_PARSER = Lark(_NIMPL_GRAMMAR, parser="lalr", propagate_positions=True)
 _MAP_PARSER = Lark(_MAP_GRAMMAR, parser="lalr", propagate_positions=True)
 
 
@@ -95,9 +119,7 @@ class _NodeTransformer(Transformer[Token, object]):
             name=_text(name),
             type_name=type_name,
             multiple="STAR" in modifiers,
-            by_value="VALUE" in modifiers,
             optional="OPTIONAL" in modifiers,
-            transient="TRANSIENT" in modifiers,
             fixed="FIXED" in modifiers,
             location=_location(self._path, name),
             type_location=_location(self._path, type_parts[-1]),
@@ -152,6 +174,77 @@ class _NodeTransformer(Transformer[Token, object]):
 
 
 @v_args(inline=True)
+class _ImplementationTransformer(Transformer[Token, object]):
+    def __init__(self, path: Path | None = None) -> None:
+        super().__init__()
+        self._path = path
+
+    def implementation_decl(self, name: Token) -> tuple[str, SourceLocation]:
+        return (_text(name), _location(self._path, name))
+
+    def added_field(
+        self, owner: Token, name: Token, *type_parts: Token
+    ) -> ImplementationField:
+        type_name = type_parts[-1]
+        modifiers = {part.type for part in type_parts[:-1]}
+        location = _location(self._path, owner)
+        return ImplementationField(
+            owner_name=_text(owner),
+            field=Field(
+                name=_text(name),
+                type_name=_text(type_name),
+                multiple="STAR" in modifiers,
+                optional="OPTIONAL" in modifiers,
+                transient=True,
+                fixed="FIXED" in modifiers,
+                traversal_skip=True,
+                location=_location(self._path, name),
+                type_location=_location(self._path, type_name),
+            ),
+            location=location,
+        )
+
+    def add_fields(self, *fields: ImplementationField) -> tuple[ImplementationField, ...]:
+        return fields
+
+    def field_reference(self, owner: Token, name: Token) -> FieldReference:
+        return FieldReference(
+            owner_name=_text(owner),
+            field_name=_text(name),
+            location=_location(self._path, owner),
+        )
+
+    def policy_application(
+        self, *parts: Token | FieldReference
+    ) -> PolicyApplication:
+        policies = tuple(_text(part) for part in parts if isinstance(part, Token))
+        fields = tuple(part for part in parts if isinstance(part, FieldReference))
+        return PolicyApplication(policies=policies, fields=fields)
+
+    def start(
+        self,
+        module_data: tuple[str, SourceLocation],
+        *sections: tuple[ImplementationField, ...] | PolicyApplication,
+    ) -> Implementation:
+        module_name, location = module_data
+        added_fields = tuple(
+            field
+            for section in sections
+            if isinstance(section, tuple)
+            for field in section
+        )
+        policy_applications = tuple(
+            section for section in sections if isinstance(section, PolicyApplication)
+        )
+        return Implementation(
+            module_name=module_name,
+            added_fields=added_fields,
+            policy_applications=policy_applications,
+            location=location,
+        )
+
+
+@v_args(inline=True)
 class _MappingTransformer(Transformer[Token, object]):
     def __init__(self, path: Path | None = None) -> None:
         super().__init__()
@@ -181,6 +274,15 @@ def parse_definitions(source: str, path: Path | None = None) -> Module:
     return result
 
 
+def parse_implementation(source: str, path: Path | None = None) -> Implementation:
+    """Parse the contents of one .nimpl file."""
+    result = _ImplementationTransformer(path).transform(
+        _NIMPL_PARSER.parse(_terminated(source))
+    )
+    assert isinstance(result, Implementation)
+    return result
+
+
 def parse_type_mappings(source: str) -> tuple[TypeMapping, ...]:
     """Parse the contents of one .map file."""
     return parse_cpp_backend_config(source).type_mappings
@@ -196,11 +298,12 @@ def parse_cpp_backend_config(
 
 
 def parse_definition_file(path: Path) -> ParsedDefinitionFile:
-    """Parse a .ndef file and the sibling backend_cpp.map file."""
+    """Parse a .ndef file, its optional sibling .nimpl, and its backend map."""
     if path.suffix != ".ndef":
         raise ValueError(f"definition file must use the .ndef suffix: {path}")
 
     mapping_path = path.parent / "backend_cpp.map"
+    implementation_path = path.with_suffix(".nimpl")
     definition_source = path.read_text(encoding="utf-8")
     try:
         module = parse_definitions(definition_source, path)
@@ -212,10 +315,22 @@ def parse_definition_file(path: Path) -> ParsedDefinitionFile:
         backend = parse_cpp_backend_config(mapping_source, mapping_path)
     except UnexpectedInput as error:
         raise _parse_error(mapping_path, mapping_source, error) from error
+    implementation = None
+    if implementation_path.exists():
+        implementation_source = implementation_path.read_text(encoding="utf-8")
+        try:
+            implementation = parse_implementation(
+                implementation_source, implementation_path
+            )
+        except UnexpectedInput as error:
+            raise _parse_error(
+                implementation_path, implementation_source, error
+            ) from error
     return ParsedDefinitionFile(
         module=module,
         type_mappings=backend.type_mappings,
         backend_includes=backend.includes,
+        implementation=implementation,
     )
 
 

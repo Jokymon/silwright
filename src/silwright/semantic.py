@@ -1,7 +1,7 @@
 """Central semantic analysis for parsed Silwright modules."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from silwright.diagnostics import DiagnosticError, ErrorCode, SourceLocation
 from silwright.model import (
@@ -71,6 +71,8 @@ class ValidatedModel:
 
 def analyze(parsed: ParsedDefinitionFile) -> ValidatedModel:
     """Validate parsed input and compute all shared generator metadata."""
+    _declarations_by_name(parsed.module)
+    parsed = _apply_implementation(parsed)
     declarations = _declarations_by_name(parsed.module)
     mappings = _mappings_by_name(parsed)
     _validate_member_uniqueness(parsed.module)
@@ -108,6 +110,79 @@ def analyze(parsed: ParsedDefinitionFile) -> ValidatedModel:
         transformer_multiple_names=frozenset(transformer_multiple_names),
         transformer_return_choices=transformer_return_choices,
     )
+
+
+def _apply_implementation(parsed: ParsedDefinitionFile) -> ParsedDefinitionFile:
+    implementation = parsed.implementation
+    if implementation is None:
+        return parsed
+    if implementation.module_name != parsed.module.name:
+        raise SemanticError(
+            f"implementation targets module {implementation.module_name!r}, "
+            f"but the NDEF module is {parsed.module.name!r}",
+            ErrorCode.IMPLEMENTATION_MODULE_MISMATCH,
+            implementation.location,
+        )
+
+    definitions = list(parsed.module.definitions)
+    indices = {definition.name: index for index, definition in enumerate(definitions)}
+
+    def structured_owner(
+        owner_name: str, location: SourceLocation | None
+    ) -> Node | Trait:
+        index = indices.get(owner_name)
+        owner = definitions[index] if index is not None else None
+        if not isinstance(owner, (Node, Trait)):
+            raise SemanticError(
+                f"unknown implementation field owner {owner_name!r}",
+                ErrorCode.UNKNOWN_IMPLEMENTATION_TARGET,
+                location,
+            )
+        return owner
+
+    for addition in implementation.added_fields:
+        owner = structured_owner(addition.owner_name, addition.location)
+        index = indices[addition.owner_name]
+        definitions[index] = replace(owner, fields=(*owner.fields, addition.field))
+
+    supported_policies = {"storage:value", "traversal:skip"}
+    for application in implementation.policy_applications:
+        for policy in application.policies:
+            if policy not in supported_policies:
+                location = application.fields[0].location if application.fields else None
+                raise SemanticError(
+                    f"unknown implementation policy {policy!r}",
+                    ErrorCode.UNKNOWN_IMPLEMENTATION_POLICY,
+                    location,
+                )
+        for reference in application.fields:
+            owner = structured_owner(reference.owner_name, reference.location)
+            matching = tuple(
+                index
+                for index, field in enumerate(owner.fields)
+                if field.name == reference.field_name
+            )
+            if not matching:
+                raise SemanticError(
+                    f"unknown implementation field {reference.owner_name}."
+                    f"{reference.field_name}",
+                    ErrorCode.UNKNOWN_IMPLEMENTATION_TARGET,
+                    reference.location,
+                )
+            field_index = matching[0]
+            field = owner.fields[field_index]
+            for policy in application.policies:
+                if policy == "storage:value":
+                    field = replace(field, by_value=True)
+                elif policy == "traversal:skip":
+                    field = replace(field, traversal_skip=True)
+            fields = list(owner.fields)
+            fields[field_index] = field
+            updated_owner = replace(owner, fields=tuple(fields))
+            definitions[indices[reference.owner_name]] = updated_owner
+
+    module = replace(parsed.module, definitions=tuple(definitions))
+    return replace(parsed, module=module)
 
 
 def ensure_validated(model: ParsedDefinitionFile | ValidatedModel) -> ValidatedModel:
@@ -204,6 +279,17 @@ def _validate_modifiers(
                     f"trait field {field.name!r} in {owner.name} cannot contain "
                     "a node or choice by value",
                     ErrorCode.INVALID_FIELD_MODIFIER,
+                    field.location,
+                )
+            if (
+                field.by_value
+                and not field.traversal_skip
+                and isinstance(target, (Node, Choice))
+            ):
+                raise SemanticError(
+                    f"value field {field.name!r} in {owner.name} must currently use "
+                    "the traversal:skip policy",
+                    ErrorCode.UNSUPPORTED_VALUE_TRAVERSAL,
                     field.location,
                 )
 
@@ -547,7 +633,7 @@ def _visitable_definition_names(
                 if field.type_name not in structured:
                     continue
                 referenced.add(field.type_name)
-                if not field.by_value and not field.transient:
+                if not field.traversal_skip and not field.transient:
                     visitable.add(field.type_name)
         elif isinstance(item, Choice):
             referenced.update(
@@ -579,7 +665,7 @@ def _transformer_multiple_definition_names(
         if not isinstance(item, Node):
             continue
         for field in item.fields:
-            if not field.multiple or field.by_value or field.transient:
+            if not field.multiple or field.traversal_skip or field.transient:
                 continue
             if field.type_name in structured and field.type_name in visitable_names:
                 multiple.add(field.type_name)
@@ -634,7 +720,7 @@ def _validate_transformer_return_choices(
         for field in item.fields:
             target = declarations.get(field.type_name)
             if (
-                field.by_value
+                field.traversal_skip
                 or field.transient
                 or not isinstance(target, Node)
                 or target.name not in transformer_return_choices
