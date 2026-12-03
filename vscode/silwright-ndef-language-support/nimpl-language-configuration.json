@@ -1,0 +1,15 @@
+{
+  "comments": {
+    "lineComment": "//"
+  },
+  "folding": {
+    "markers": {
+      "start": "^\\s*(?:add\\s+fields|apply\\s+[^/]+\\s+for)\\s*(?://.*)?$",
+      "end": "^\\s*end\\s*(?://.*)?$"
+    }
+  },
+  "indentationRules": {
+    "increaseIndentPattern": "^\\s*(?:add\\s+fields|apply\\s+[^/]+\\s+for)\\s*(?://.*)?$",
+    "decreaseIndentPattern": "^\\s*end\\s*(?://.*)?$"
+  }
+}

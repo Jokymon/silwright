@@ -5,7 +5,9 @@ const { findStyleIssues } = require("./src/linter");
 const {
   findBackendMappings,
   findDeclarations,
+  findFieldDeclaration,
   findLocalDefinitionAtOffset,
+  findNimplReferenceAtOffset,
   findTypeReferences,
 } = require("./src/symbols");
 
@@ -55,6 +57,43 @@ function activate(context) {
           map.positionAt(mapping.end),
         ),
       );
+    },
+  });
+
+  const nimplDefinitionProvider = vscode.languages.registerDefinitionProvider("nimpl", {
+    async provideDefinition(document, position) {
+      const reference = findNimplReferenceAtOffset(document.getText(), document.offsetAt(position));
+      if (!reference) {
+        return undefined;
+      }
+      if (reference.kind === "local") {
+        const { start, end } = reference.declaration;
+        return new vscode.Location(document.uri, rangeFromOffsets(document, start, end));
+      }
+      if (document.uri.scheme !== "file") {
+        return undefined;
+      }
+
+      const { dir, name } = path.parse(document.uri.fsPath);
+      const uri = vscode.Uri.file(path.join(dir, `${name}.ndef`));
+      let definitionDocument;
+      try {
+        definitionDocument = await vscode.workspace.openTextDocument(uri);
+      } catch {
+        return undefined;
+      }
+
+      const text = definitionDocument.getText();
+      const declaration = reference.kind === "field"
+        ? findFieldDeclaration(text, reference.owner, reference.name)
+        : findDeclarations(text).get(reference.name);
+      if (declaration) {
+        return new vscode.Location(
+          uri,
+          rangeFromOffsets(definitionDocument, declaration.start, declaration.end),
+        );
+      }
+      return undefined;
     },
   });
 
@@ -129,6 +168,7 @@ function activate(context) {
   context.subscriptions.push(
     diagnostics,
     definitionProvider,
+    nimplDefinitionProvider,
     semanticProvider,
     formattingProvider,
     vscode.workspace.onDidOpenTextDocument(updateDiagnostics),

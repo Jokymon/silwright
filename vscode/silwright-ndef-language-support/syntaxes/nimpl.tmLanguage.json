@@ -1,0 +1,123 @@
+{
+  "name": "NIMPL",
+  "scopeName": "source.nimpl",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "match": "^\\s*(implementation)\\s+(for)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.nimpl"
+        },
+        "2": {
+          "name": "keyword.control.nimpl"
+        },
+        "3": {
+          "name": "entity.name.namespace.nimpl"
+        }
+      }
+    },
+    {
+      "begin": "^\\s*(add\\s+fields)\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.nimpl"
+        }
+      },
+      "end": "^\\s*(end)\\s*(?=//|$)",
+      "endCaptures": {
+        "1": {
+          "name": "keyword.control.nimpl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(:)\\s*(?:(fixed)(?=\\s|[*?])\\s*)?([*?])?\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?://|$))",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.nimpl"
+            },
+            "2": {
+              "name": "punctuation.accessor.nimpl"
+            },
+            "3": {
+              "name": "variable.other.member.nimpl"
+            },
+            "4": {
+              "name": "punctuation.separator.key-value.nimpl"
+            },
+            "5": {
+              "name": "keyword.control.nimpl"
+            },
+            "6": {
+              "name": "keyword.operator.nimpl"
+            },
+            "7": {
+              "name": "entity.name.type.nimpl"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "begin": "^\\s*(apply)\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.nimpl"
+        }
+      },
+      "end": "^\\s*(end)\\s*(?=//|$)",
+      "endCaptures": {
+        "1": {
+          "name": "keyword.control.nimpl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.nimpl"
+            },
+            "2": {
+              "name": "punctuation.accessor.nimpl"
+            },
+            "3": {
+              "name": "variable.other.member.nimpl"
+            }
+          }
+        },
+        {
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*\\b",
+          "name": "constant.language.policy.nimpl"
+        },
+        {
+          "match": "\\bfor\\b",
+          "name": "keyword.control.nimpl"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.nimpl"
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.nimpl",
+          "match": "//.*$"
+        }
+      ]
+    }
+  }
+}
