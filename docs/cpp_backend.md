@@ -1,8 +1,8 @@
 # C++ backend
 
-The C++ backend translates an analyzed NDEF model and its backend map into C++20 model,
-dumping, visitor, and transformer APIs. This document defines the C++-specific representation;
-the input languages are documented in the [language reference](language-reference.md).
+The C++ backend generates C++20 model, dump, visitor, and transformer APIs from an NDEF model,
+its optional NIMPL additions and policies, and its backend map. See the
+[language reference](language-reference.md) for the input syntax.
 
 ## Inputs and generated files
 
@@ -13,8 +13,12 @@ The current command-line workflow selects the C++ backend statically. For a defi
 an optional sibling `simple_lang.nimpl`. Dynamic backend selection and alternative map filenames
 are not currently supported.
 
-When generation succeeds without a sibling `.nimpl` file, the CLI prints a status line naming
-the expected file and confirming that default policies were used.
+When generation succeeds without a sibling `.nimpl` file, the CLI prints this status line
+before its generated-files summary:
+
+```text
+No sibling implementation file found (simple_lang.nimpl). Using default policies.
+```
 
 ```shell
 uv run silwright examples/simple_lang.ndef
@@ -27,16 +31,16 @@ Generation writes these files beside the definition, using the `.ndef` basename:
 - `<name>_visitor.hpp` and `<name>_visitor.cpp` for mutable traversal.
 - `<name>_transformer.hpp` and `<name>_transformer.cpp` for bottom-up rewriting.
 
-Existing generated outputs are replaced. Generated C++ requires C++20; in particular, choices
-and dump customization use `std::variant` and C++20 constraints.
+Generated files have a banner identifying the source definition and the Silwright version
+when available. Changed outputs are replaced after the files have been rendered and
+prepared. Unchanged outputs keep their modification times.
 
 The complete example consists of `examples/simple_lang.ndef`, `examples/simple_lang.nimpl`,
 `examples/backend_cpp.map`, and `examples/simple_lang_main.cpp`. The example program constructs
-a module with function definitions and writes its YAML-like dump to `std::cout`.
-`examples/CMakeLists.txt` defines the C++20
-`simple_lang_example` executable from the example and generated translation units. These files
-are currently a proof of concept; generated C++ is not yet compiled by the automated project
-checks.
+a function definition, runs a transformer, sets a backlink from each rewritten function head
+to its containing function, and dumps a rewritten function to `std::cout`.
+`examples/CMakeLists.txt` builds the `simple_lang_example` executable from the example and
+generated translation units.
 
 ## Composed-model-to-C++ mapping overview
 
@@ -44,7 +48,7 @@ Definition names are converted from CamelCase to snake_case. Acronym boundaries 
 for example, `HTTPServer` becomes `http_server`. Field names and enum-entry spellings are not
 changed.
 
-| NDEF concept | Generated C++ representation or behavior |
+| Input concept | Generated C++ representation or behavior |
 | --- | --- |
 | `module Name` | Namespace named `Name` exactly as written. |
 | `node Name` | `struct name`, with the definition name converted to snake_case. |
@@ -57,19 +61,22 @@ changed.
 | Ordinary enum field | The generated `name_t` value type. |
 | Ordinary node or choice field | `std::unique_ptr<T>`. |
 | NIMPL `storage:value` | A node or choice stored directly as `T` instead of `std::unique_ptr<T>`. |
-| NIMPL `storage:weak` | A node or choice stored as a non-owning `T*`, initialized to `nullptr`. |
+| NIMPL `storage:weak` | A non-owning `T*`, initialized to `nullptr` for a single field. |
 | `*Type` | `std::vector<T>` around the otherwise generated representation. |
-| Repeated pointer-backed choice | Generated `choice_list` alias for `std::vector<std::unique_ptr<choice>>`. |
-| `fixed *Type` | The same storage as `*Type`, with element-count preservation enforced by transformers. |
+| Repeated owning choice field | Generated `<choice>_list` alias for `std::vector<std::unique_ptr<choice>>`. |
+| `fixed *Type` | The same storage as `*Type`, with slot preservation for generated rewrites and choice replacements. |
 | `?Type` | `std::optional<T>` for mapped, enum, and `storage:value` types; pointer-backed node and choice fields retain their pointer representation. |
 | NIMPL `add fields` | Normal C++ members omitted from generated dumping, visiting, and transformation. |
 | NIMPL `traversal:skip` | A field omitted from generated visiting and transformation. |
 
-Built-in and enum fields already have value representation, so applying `storage:value` to them
+Backend-mapped and enum fields already use their resolved type, so applying `storage:value` to them
 has no additional effect. Policies compose with NDEF cardinality: for example, a repeated
 `Parameter` field using `storage:value` becomes `std::vector<parameter>`. A repeated weak field
 becomes `std::vector<T*>`; optional weak fields remain `T*` because null already represents
-absence. The application must ensure that every weak pointee outlives its references.
+absence. Owning pointers can also be null with or without `?`. The application initializes
+weak links and keeps their targets alive and at stable addresses while the links are in use.
+Generated rewrites may move nodes into new allocations, so refresh any affected backlinks
+after a rewrite.
 
 ## Model declarations and ordering
 
@@ -85,7 +92,8 @@ also ordered; cyclic choice aliases are invalid because C++ aliases cannot be fo
 Traits generate public base structs. Their fields are flattened into derived-node dump output,
 but trait types do not receive visitor or transformer entry points. Structured node or choice
 values cannot currently be embedded by value inside traits because trait definitions precede
-complete node definitions.
+complete node definitions. A trait field whose type is a generated choice can also pass
+semantic validation and fail C++ compilation because traits are emitted before choice aliases.
 
 When a choice has `allwith`, the model header provides mutable and const
 `as_trait<Trait>(choice)` overloads. They recursively unwrap nested choices and return the
@@ -132,15 +140,20 @@ Each module generates an external mutable `visitor` class:
 - Only owning node and choice fields without `traversal:skip` are traversed. Trait fields and
   implementation-added fields are not traversed.
 - Null pointers are skipped; repeated pointer fields visit every non-null element.
-- Definitions used exclusively through value, weak, skipped, or implementation-only contexts
-  are omitted, while unreferenced definitions remain available as roots.
+
+The visitor and transformer share an entry-point selection rule. A node or choice is included
+if it is referenced by a traversed node field, if it is reachable as an alternative of an
+included choice, or if it has no incoming reference from any node field or choice alternative.
+Skipped node fields count as incoming references but do not make their target visitable on
+their own. Trait fields are ignored for this calculation.
 
 For every visitable choice, protected `replace_<choice>(...)` helpers accept either one
 `std::unique_ptr<choice>` or a choice-list replacement. The visitor consumes replacement state
 immediately after visiting the child and then clears it. A single choice field accepts zero or
 one replacement; zero deletes the child and more than one triggers an assertion. A repeated
 choice accepts any number of replacements for each child. A fixed repeated choice requires
-exactly one replacement for each non-null child.
+exactly one replacement slot for each non-null child. Existing null slots are preserved in
+repeated choice fields. Without a replacement request, the visitor keeps the original child.
 
 ## Mutable transformer
 
@@ -150,8 +163,9 @@ Each module generates an external mutable bottom-up `transformer` class:
 - Choice rewrites dispatch with `std::visit` and wrap concrete replacements back into the
   choice variant.
 - Rewrites process children before calling a protected virtual node hook.
-- Nodes that can occur in repeated pointer-backed contexts use `visit_multiple(T&)` and return
-  `std::vector<std::unique_ptr<T>>`; repeated choices use their generated `<choice>_list` alias.
+- Multiple-capable nodes use `visit_multiple(T&)` and return a vector of owning pointers.
+  Choice rewrites use the generated `<choice>_list` alias when available, or the equivalent
+  vector type otherwise.
 - Other pointer-backed nodes use `visit_single(T&)` and return `std::unique_ptr<T>`.
 - Default hooks move the rewritten node into a new owning pointer, or into a one-element list
   for multiple-capable nodes.
@@ -164,14 +178,16 @@ of the same choice. Exclusive direct choice membership makes that promoted retur
 unambiguous. A promoted node cannot also be used directly in a pointer-backed structural field;
 it must be reached through its choice.
 
-Multiple-capable status propagates through choices. A repeated choice makes its alternatives
-multiple-capable, and a choice containing a multiple-capable alternative is itself
-multiple-capable. Null single rewrites return `nullptr`; null multiple rewrites return an empty
-list. If a single field targets a multiple-capable type, zero replacements become `nullptr`, one
-is moved back into the field, and more than one triggers an assertion.
+Multiple-capable status starts with types used by repeated traversed fields and propagates
+through choices in both directions. A multiple-capable choice makes its alternatives
+multiple-capable, and a choice containing a multiple-capable alternative gains the same status.
+Null single rewrites return `nullptr`, and null multiple rewrites return an empty list. If a
+single field targets a multiple-capable type, zero replacements become `nullptr`, one is moved
+back into the field, and more than one triggers an assertion.
 
-Fixed repeated fields preserve one output slot for each input slot. Null input elements remain
-null; each non-null element must produce exactly one replacement.
+Ordinary repeated rewrites can remove, replace, or expand elements and discard null results.
+Fixed repeated rewrites preserve one output slot for each input slot. Null input elements
+remain null, and each non-null element must produce exactly one replacement slot.
 
 ## Dumping
 
@@ -179,19 +195,25 @@ Generated `dump` overloads produce a YAML-like structural representation:
 
 - Four spaces are used per nesting level.
 - Every node starts with `_type` containing its original NDEF name.
-- Field names use their original NDEF spelling.
+- Field names use their original NDEF spelling. Trait fields precede the node's own fields.
 - Repeated fields are lists; empty lists emit `[]`.
 - Missing optionals and null pointers emit `null`.
-- Strings are quoted and escaped.
+- Strings are quoted and escaped, and booleans emit `true` or `false`.
 - Enums emit their original entry names.
-- Trait fields are flattened into the node object.
-- Implementation-added fields are omitted.
+- Choices dump the active alternative.
+- Implementation-added fields are omitted. NDEF fields with `traversal:skip` are still dumped.
+
+Dumping follows non-null structured references, including weak pointers declared in NDEF.
+The dumper assumes these links are acyclic. Declare backlinks that should stay out of the
+dump with [`add fields`](language-reference.md#added-fields).
 
 Strict YAML compatibility is not guaranteed. Dump declarations live in `_dump.hpp`; template
 implementations live in `_dump.ipp`, which the header includes; `_dump.cpp` is the conventional
 translation-unit entry point.
 
-Mapped scalar values use the inline `dump_value` customization point. Its default uses
+Call `dump(out, context, value)` for a node, choice, or enum. The context type is chosen by
+the caller and is passed by reference to the scalar formatting hooks. Mapped scalar values
+use the inline `dump_value` customization point. Its default uses
 `operator<<`. Applications can provide a more-specific overload in the value type's namespace,
 where argument-dependent lookup finds it and permits context-sensitive formatting. A mapped
 type that is neither streamable nor customized produces a targeted compile-time diagnostic.
@@ -200,10 +222,12 @@ type that is neither streamable nor customized produces a targeted compile-time 
 
 In addition to the language-level checks, the C++ backend rejects:
 
-- Module and declaration names that are invalid C++ identifiers or reserved keywords.
+- Module names, generated declaration names, field names, and enum entries that are invalid
+  C++ identifiers or reserved keywords.
 - Generated name collisions after CamelCase-to-snake_case conversion, including enum `_t`
   collisions.
-- Collisions with reserved generated names such as `visitor` and `transformer`.
+- Collisions with generated list aliases or reserved names `visitor`, `transformer`,
+  `as_trait`, and `as_trait_detail`.
 - Structured value fields in traits.
 - Weak storage on fields that do not reference nodes or choices, conflicting value and weak
   storage policies, and structured value or weak fields without skipped traversal.

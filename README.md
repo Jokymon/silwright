@@ -45,10 +45,12 @@ uv run silwright examples/simple_lang.ndef
 ```
 
 The command automatically loads the required `backend_cpp.map` and optional matching `.nimpl`
-from the same directory, then
-writes the model `.hpp`/`.cpp`, dump `_dump.hpp`/`_dump.ipp`/`_dump.cpp`, visitor
+from the same directory, then writes the model `.hpp`/`.cpp`, dump
+`_dump.hpp`/`_dump.ipp`/`_dump.cpp`, visitor
 `_visitor.hpp`/`_visitor.cpp`, and transformer `_transformer.hpp`/`_transformer.cpp` files
-beside `simple_lang.ndef`. Existing generated output files are replaced. Known syntax,
+beside `simple_lang.ndef`. Changed outputs are replaced. If the sibling `.nimpl` is absent,
+the CLI reports that it used default policies. Run `silwright --version` to print the installed
+version. Known syntax,
 validation, and generation failures are reported as numbered diagnostics with source location,
 source line, and a caret marker.
 
@@ -62,7 +64,7 @@ dependency order, and visitor reachability. The model, dump, visitor, and transf
 generators all accept this validated model; passing raw parsed input remains supported and
 invokes the same analysis boundary automatically.
 
-The [language reference](docs/language-reference.md) documents NDEF and backend-map syntax.
+The [language reference](docs/language-reference.md) documents NDEF, NIMPL, and backend-map syntax.
 The [C++ backend reference](docs/cpp_backend.md) documents the generated representation,
 dumping, visitors, and transformers.
 
@@ -95,6 +97,10 @@ node BinaryExpression
     right: Expr
 end
 
+node FunctionHead
+    name: identifier
+end
+
 node FunctionDefinition
     head: FunctionHead
     code: *Expr
@@ -108,15 +114,22 @@ non-owning backlink can be added without making it part of the structural NDEF m
 implementation for expressions
 
 add fields
-    FunctionDefinition.parent: Module
+    FunctionHead.parent_function: FunctionDefinition
 end
 
 apply storage:weak for
-    FunctionDefinition.parent
+    FunctionHead.parent_function
 end
 ```
 
-Nodes, traits, choices, enums, field modifiers, and backend-map files are specified in the
+The corresponding `backend_cpp.map` supplies the two external types:
+
+```text
+identifier: std::string
+number: long long
+```
+
+Nodes, traits, choices, enums, field modifiers, implementation policies, and backend maps are specified in the
 [language reference](docs/language-reference.md). See `examples/simple_lang.ndef`,
 `examples/simple_lang.nimpl`, and `examples/backend_cpp.map` for complete inputs. Their C++
 interpretation and the end-to-end example are described in the

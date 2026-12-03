@@ -24,10 +24,10 @@ Names use ASCII letters, digits, and underscores and cannot begin with a digit:
 [A-Za-z_][A-Za-z0-9_]*
 ```
 
-NDEF comments begin with `//` and continue through the end of the line. Multiline comments do
-not exist. Horizontal whitespace is insignificant. Blank lines are supported around
-declarations; blank lines inside declaration bodies are currently not supported. Comment-only
-lines are allowed inside bodies.
+NDEF comments begin with `//` and continue through the end of the line. Spaces and tabs can
+separate tokens. Blank lines are accepted around declarations and between node or trait
+fields. Comment-only lines are accepted inside declaration bodies. Within a choice or enum,
+keep the alternatives connected by `|` as described below.
 
 The language keywords are:
 
@@ -45,28 +45,29 @@ The following EBNF is descriptive. `newline` is significant because declarations
 are line-oriented.
 
 ```text
-file           = { newline }, module, newline, { definition } ;
+file           = { newline }, module, line-end, { definition } ;
 module         = "module", name ;
+line-end       = newline, { newline } ;
 
 definition     = node | trait | choice | enum ;
 
-node           = "node", name, [ trait-list ], newline,
-                 { field }, "end", newline ;
+node           = "node", name, [ trait-list ], line-end,
+                 { field, line-end }, "end", line-end ;
 trait-list     = "with", name, { ",", name } ;
 
-trait          = "trait", name, newline,
-                 { field }, "end", newline ;
+trait          = "trait", name, line-end,
+                 { field, line-end }, "end", line-end ;
 
-field          = name, ":", [ "fixed" ], [ "*" | "?" ], name, newline ;
+field          = name, ":", [ "fixed" ], [ "*" | "?" ], name ;
 
-choice         = "choice", name, [ all-trait-list ], newline,
-                 option-list, newline, "end", newline ;
+choice         = "choice", name, [ all-trait-list ], line-end,
+                 option-list, line-end, "end", line-end ;
 all-trait-list = "allwith", name, { ",", name } ;
 
-enum           = "enum", name, newline,
-                 option-list, newline, "end", newline ;
+enum           = "enum", name, line-end,
+                 option-list, line-end, "end", line-end ;
 
-option-list    = name, { "|", name } ;
+option-list    = name, { [ newline ], "|", [ newline ], name } ;
 ```
 
 Within an option list, a newline may appear directly before or after `|`. Inline, leading-pipe,
@@ -94,8 +95,9 @@ end
 ```
 
 A field type may name a node, choice, or enum declared in the module, or an external attribute
-type supplied by a backend map. Traits are applied with `with` and cannot be used as ordinary
-field types.
+type supplied by a backend map. Names such as `number` and `identifier` are external types
+when supplied by the map. NDEF has no predefined scalar types. Traits are applied with `with`
+and cannot be used as ordinary field types. Nodes and traits may have empty bodies.
 
 #### Field modifiers
 
@@ -119,7 +121,9 @@ metadata: ?Metadata
 ```
 
 The concrete representation of repetition, optionality, and ordinary node relationships is
-defined by each backend. Storage and traversal policies belong in NIMPL rather than NDEF.
+defined by each backend. Use [NIMPL field policies](#field-policies) for storage and traversal.
+The former inline modifiers `value` and `transient` have been removed. Use `storage:value`
+for embedded storage and `add fields` for implementation-only members.
 
 ### Choices
 
@@ -130,9 +134,9 @@ choice Expr allwith Location, Attributes
 end
 ```
 
-A choice declares a sum of nodes or other choices. A node may be listed as a direct alternative
-of at most one choice in a module; nesting one choice inside another does not give the nested
-nodes another direct membership. Cyclic choice aliases are invalid.
+A choice declares a sum of one or more nodes or other choices. A node may be listed as a direct
+alternative of at most one choice in a module. Nesting one choice inside another leaves the
+node's direct membership unchanged. Cyclic choice dependencies are invalid.
 
 An `allwith` list applies its traits to every node reachable through the choice alternatives.
 Propagation is transitive through nested choices and affects uses of those nodes outside the
@@ -149,8 +153,8 @@ enum BinaryOp
 end
 ```
 
-An enum declares a distinct type and introduces the listed values. The values are names, not
-references to other declarations. Enum option lists use the same flexible layout as choices.
+An enum declares a distinct type and introduces one or more named values. Enum option lists
+use the same flexible layout as choices.
 
 ### Traits
 
@@ -171,10 +175,9 @@ collisions between applied traits or between a trait and a node are invalid.
 
 ### Semantic validation
 
-Validation and generation diagnostics are errors-only: a failure stops the workflow, and
-accepted input does not produce warnings. The CLI renders known failures as numbered,
-source-aware diagnostics with a one-based `file:line:column` location, source line, and caret
-marker.
+Validation and generation diagnostics are errors. The CLI reports known failures on standard
+error with stable `SWxxxx` codes. When source context is available, the diagnostic includes a
+one-based `file:line:column` location, a source line, and a caret marker.
 
 Semantic analysis rejects:
 
@@ -185,7 +188,7 @@ Semantic analysis rejects:
 - Invalid modifier combinations.
 - Cyclic choices and recursive by-value node dependencies.
 - Field collisions introduced through traits.
-- Unknown implementation-policy targets and unsupported or conflicting implementation policies.
+- Unknown implementation-policy targets, unknown policies, and invalid policy combinations.
 
 A field type that is neither declared in the NDEF module nor provided by the backend map is
 unknown. The analyzer cannot distinguish a misspelled declaration from a missing backend
@@ -205,24 +208,31 @@ it automatically composes an optional `<name>.nimpl` from the same directory bef
 and generation. The file begins with `implementation for <module>`, whose module name must match
 the NDEF module.
 
-NIMPL comments use the same `//` line-comment syntax as NDEF.
+The CLI takes the `.ndef` path as its input. If the matching `.nimpl` is absent, generation
+uses the backend defaults and prints a [status line](cpp_backend.md#inputs-and-generated-files)
+on success. NIMPL comments use the same `//` line-comment syntax as NDEF.
 
 ### Grammar overview
 
 ```text
-file               = { newline }, implementation, newline, { section } ;
+file               = { newline }, implementation, newline, { section | newline } ;
 implementation     = "implementation", "for", name ;
 section            = add-fields | policy-application ;
 add-fields         = "add", "fields", newline,
-                     { qualified-field }, "end", newline ;
+                     added-line, { added-line }, "end", line-end ;
+added-line         = qualified-field, line-end | newline ;
 qualified-field    = name, ".", field ;
 policy-application = "apply", policy, { ",", policy }, "for", newline,
-                     { field-reference }, "end", newline ;
-field-reference    = name, ".", name, newline ;
+                     reference-line, { reference-line }, "end", line-end ;
+reference-line     = field-reference, line-end | newline ;
+field-reference    = name, ".", name ;
 policy             = name, ":", name ;
 ```
 
-Blank lines and comment-only lines are accepted between entries in section bodies.
+The `apply` header, including its comma-separated policies and `for`, goes on one line.
+Write each qualified field on its own line. Blank lines and comment-only lines are accepted
+inside section bodies. A policy is a single token such as `storage:weak`, with no whitespace
+around its colon. The grammar uses `field` and `line-end` from the NDEF grammar above.
 
 ### Added fields
 
@@ -231,19 +241,23 @@ Blank lines and comment-only lines are accepted between entries in section bodie
 ```text
 add fields
     FunctionDefinition.function_scope: scope
-    FunctionDefinition.parent: Module
+    FunctionHead.parent_function: FunctionDefinition
 end
 ```
 
 Added fields support the same `fixed`, `*`, and `?` cardinality syntax as NDEF fields. They are
 generated as ordinary members but are excluded from structural dumping, visiting, and
-transformation. Field owners and field types are resolved after the NDEF and backend map are
-composed; unknown owners, duplicate fields, and unknown types are errors.
+transformation. Added fields are appended to their owners in source order. The owner must be
+a node or trait declared in the matching NDEF file. A field added to a trait is inherited by
+nodes that get the trait through `with` or `allwith`. Added fields follow the same type
+resolution and field name collision rules as NDEF fields.
 
 ### Field policies
 
-`apply` assigns one or more implementation policies to qualified fields. A policy can target an
-NDEF field or a field introduced earlier by `add fields`:
+`apply` assigns one or more implementation policies to qualified fields. Qualify each field
+with the node or trait that declares it. Use the trait name for an inherited field. Silwright
+collects all `add fields` declarations before applying policies, so the target can be declared
+in the NDEF file or in any `add fields` block.
 
 ```text
 apply storage:value, traversal:skip for
@@ -252,21 +266,25 @@ apply storage:value, traversal:skip for
 end
 
 apply storage:weak for
-    FunctionDefinition.parent
+    FunctionHead.parent_function
 end
 ```
 
 The supported policies are:
 
 - `storage:value` stores a node or choice directly instead of using the backend's default owning
-  relationship representation. Structured value fields must currently also use
-  `traversal:skip`.
+  relationship representation. It has no additional effect on mapped or enum types. The C++
+  backend rejects embedded node and choice fields on traits.
 - `storage:weak` stores a non-owning reference to a node or choice. It is mutually exclusive
-  with `storage:value`, and structured weak fields must currently also use `traversal:skip`.
-  An added field already skips traversal, so backlinks introduced with `add fields` need only
-  the weak-storage application.
-- `traversal:skip` excludes a field from generated visitors and transformers. It does not by
-  itself exclude an NDEF field from structural dumping.
+  with `storage:value`. The application manages the lifetime of the referenced object.
+- `traversal:skip` excludes a field from generated visitors and transformers. Structural dumps
+  still include fields declared in NDEF, including those with `traversal:skip`.
+
+A node or choice field declared in NDEF needs an explicit `traversal:skip` when it uses
+`storage:value` or `storage:weak`. List the storage policy and `traversal:skip` in the same
+`apply` header or in separate blocks. Added fields already skip traversal. Use `add fields`
+for backlinks that should also be omitted from dumps. The C++ dumper follows non-null weak
+references declared in NDEF, so a backlink declared there can cause recursive dumping.
 
 Unknown policies and unknown field references are errors.
 
@@ -274,8 +292,8 @@ Unknown policies and unknown field references are errors.
 
 ### Purpose
 
-A backend map associates external NDEF attribute types with target representations. This keeps
-target-language type spellings and dependencies out of the structural NDEF model.
+A backend map associates external field types used in NDEF or NIMPL with target representations.
+This keeps target-language type spellings and dependencies in a separate file.
 
 For example, the following model uses the external types `identifier` and `source_range`:
 
@@ -317,13 +335,13 @@ identifier: target-specific string type
 index: target-specific size type
 ```
 
-The left side is the type name used by NDEF fields. The right side is passed to the backend as
+The left side is the type name used by fields. The right side is passed to the backend as
 the requested target representation. Duplicate mapping names are invalid; unused mappings are
 allowed.
 
-If a mapping and an NDEF declaration have the same name, the current implementation gives the
-mapping precedence when resolving fields. Definitions should avoid this collision until that
-behavior receives an explicit design decision.
+Keep mapping names distinct from NDEF declaration names. C++ member generation prefers the
+mapping on a collision, while validation and the generated operations may still use the NDEF
+declaration.
 
 ### Dependency directives
 

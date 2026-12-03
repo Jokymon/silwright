@@ -15,7 +15,7 @@ theme:
 nav:
   - Home: index.md
   - Language reference:
-      - NDEF and backend maps: language-reference.md
+      - NDEF, NIMPL, and backend maps: language-reference.md
       - C++ backend: cpp_backend.md
   - Design decisions:
       - Validation diagnostic severity: decisions/0001-validation-diagnostic-severity.md

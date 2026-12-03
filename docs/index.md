@@ -1,8 +1,8 @@
 # Silwright
 
-Silwright generates C++ tree data structures from declarative node descriptions. A module is
-described in an `.ndef` file and its C++ backend types and includes are configured in a nearby
-`backend_cpp.map` file.
+Silwright generates C++ tree data structures from declarative node descriptions. An `.ndef`
+file defines the module, an optional sibling `.nimpl` adds implementation fields and policies,
+and `backend_cpp.map` defines external C++ types and header dependencies.
 
 Silwright is beta software. The current language and C++ generation workflow are usable, but
 the project is still pre-1.0 and its contracts may change.
@@ -33,7 +33,7 @@ The generated model, dump support, visitor, and transformer files are written be
 `.ndef` file.
 Generated C++ currently requires C++20.
 
-See the [language reference](language-reference.md) for the NDEF and backend-map syntax, and
+See the [language reference](language-reference.md) for NDEF, NIMPL, and backend-map syntax, and
 the [C++ backend reference](cpp_backend.md) for the generated representation and APIs. The
 design decisions in `docs/decisions/` record the alternatives considered for important
 language and backend choices.
