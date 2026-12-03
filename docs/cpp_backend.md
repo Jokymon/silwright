@@ -11,6 +11,9 @@ The current command-line workflow selects the C++ backend statically. For a defi
 an optional sibling `simple_lang.nimpl`. Dynamic backend selection and alternative map filenames
 are not currently supported.
 
+When generation succeeds without a sibling `.nimpl` file, the CLI prints a status line naming
+the expected file and confirming that default policies were used.
+
 ```shell
 uv run silwright examples/simple_lang.ndef
 ```
