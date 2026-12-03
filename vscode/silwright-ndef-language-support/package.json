@@ -1,7 +1,7 @@
 {
   "name": "silwright-ndef-language-support",
   "displayName": "Silwright NDEF Language Support",
-  "description": "Syntax highlighting and editor support for Silwright node definition files.",
+  "description": "Syntax highlighting and editor support for Silwright node and implementation definitions.",
   "version": "0.10.1",
   "publisher": "capystudio",
   "author": "Silvan Wegmann",
@@ -31,6 +31,7 @@
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:ndef",
+    "onLanguage:nimpl",
     "onLanguage:silwright-cpp-map"
   ],
   "scripts": {
@@ -42,6 +43,7 @@
   ],
   "keywords": [
     "ndef",
+    "nimpl",
     "silwright",
     "language support"
   ],
@@ -59,6 +61,12 @@
         "configuration": "./language-configuration.json"
       },
       {
+        "id": "nimpl",
+        "aliases": ["NIMPL", "nimpl"],
+        "extensions": [".nimpl"],
+        "configuration": "./nimpl-language-configuration.json"
+      },
+      {
         "id": "silwright-cpp-map",
         "aliases": [
           "Silwright C++ Backend Map",
@@ -74,6 +82,11 @@
         "language": "ndef",
         "scopeName": "source.ndef",
         "path": "./syntaxes/ndef.tmLanguage.json"
+      },
+      {
+        "language": "nimpl",
+        "scopeName": "source.nimpl",
+        "path": "./syntaxes/nimpl.tmLanguage.json"
       },
       {
         "language": "silwright-cpp-map",

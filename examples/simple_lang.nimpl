@@ -1,0 +1,24 @@
+implementation for lir
+
+add fields
+    FunctionDefinition.function_scope: scope
+    FunctionHead.parent_function: FunctionDefinition
+end
+
+apply storage:weak for
+    FunctionHead.parent_function
+end
+
+apply storage:value, traversal:skip for
+    Place.base
+    Place.projection
+
+    StoreRecordExpression.target
+    StoreRecordExpression.initialisations
+
+    LoadExpression.source
+    StoreExpression.target
+
+    FunctionDefinition.head
+    ImportDefinition.function_head
+end

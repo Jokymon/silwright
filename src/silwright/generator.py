@@ -206,12 +206,18 @@ def _render_struct(
             elif isinstance(target, (Node, Choice)):
                 named_type = cpp_name(target.name)
                 pointer_backed = not field.by_value
-                field_type = named_type if field.by_value else f"std::unique_ptr<{named_type}>"
+                if field.by_value:
+                    field_type = named_type
+                elif field.weak_pointer:
+                    field_type = f"{named_type}*"
+                else:
+                    field_type = f"std::unique_ptr<{named_type}>"
             else:
                 raise AssertionError("validated field type is not C++ representable")
         if (
             field.multiple
             and not field.by_value
+            and not field.weak_pointer
             and isinstance(declarations.get(field.type_name), Choice)
         ):
             field_type = f"{cpp_name(field.type_name)}_list"
@@ -219,7 +225,8 @@ def _render_struct(
             field_type = f"std::vector<{field_type}>"
         elif field.optional and not pointer_backed:
             field_type = f"std::optional<{field_type}>"
-        fields.append(f"    {field_type} {field.name};")
+        initializer = " = nullptr" if field.weak_pointer and not field.multiple else ""
+        fields.append(f"    {field_type} {field.name}{initializer};")
     members = "\n".join(fields)
     bases = ""
     if traits:

@@ -14,6 +14,7 @@ from silwright import (
     TypeMapping,
     cpp_name,
     generate_cpp,
+    parse_implementation,
 )
 from silwright.generator import generate_cpp_files
 
@@ -116,7 +117,18 @@ def test_generate_cpp_omits_list_alias_for_repeated_value_choice() -> None:
             (
                 Node("Leaf"),
                 Choice("Expr", ("Leaf",)),
-                Node("Block", (Field("body", "Expr", multiple=True, by_value=True),)),
+                Node(
+                    "Block",
+                    (
+                        Field(
+                            "body",
+                            "Expr",
+                            multiple=True,
+                            by_value=True,
+                            traversal_skip=True,
+                        ),
+                    ),
+                ),
             ),
         ),
         (),
@@ -124,6 +136,43 @@ def test_generate_cpp_omits_list_alias_for_repeated_value_choice() -> None:
 
     header = generate_cpp(parsed, "example.hpp").header
 
+    assert "using expr_list" not in header
+
+
+def test_weak_fields_generate_non_owning_raw_pointers() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "example",
+            (
+                Node("Leaf"),
+                Choice("Expr", ("Leaf",)),
+                Node(
+                    "Parent",
+                    (
+                        Field(
+                            "single",
+                            "Expr",
+                            traversal_skip=True,
+                            weak_pointer=True,
+                        ),
+                        Field(
+                            "many",
+                            "Expr",
+                            multiple=True,
+                            traversal_skip=True,
+                            weak_pointer=True,
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        (),
+    )
+
+    header = generate_cpp(parsed, "example.hpp").header
+
+    assert "expr* single = nullptr;" in header
+    assert "std::vector<expr*> many;" in header
     assert "using expr_list" not in header
 
 
@@ -189,8 +238,16 @@ def test_value_fields_are_embedded_and_dependency_ordered() -> None:
                 Node(
                     "FunctionDefinition",
                     (
-                        Field("head", "FunctionHead", by_value=True),
-                        Field("parameters", "Parameter", multiple=True, by_value=True),
+                        Field(
+                            "head", "FunctionHead", by_value=True, traversal_skip=True
+                        ),
+                        Field(
+                            "parameters",
+                            "Parameter",
+                            multiple=True,
+                            by_value=True,
+                            traversal_skip=True,
+                        ),
                     ),
                 ),
                 Node("FunctionHead", (Field("name", "identifier"),)),
@@ -213,8 +270,14 @@ def test_recursive_value_fields_are_rejected() -> None:
         Module(
             "bad",
             (
-                Node("First", (Field("second", "Second", by_value=True),)),
-                Node("Second", (Field("first", "First", by_value=True),)),
+                Node(
+                    "First",
+                    (Field("second", "Second", by_value=True, traversal_skip=True),),
+                ),
+                Node(
+                    "Second",
+                    (Field("first", "First", by_value=True, traversal_skip=True),),
+                ),
             ),
         ),
         (),
@@ -236,7 +299,13 @@ def test_optional_fields_use_optional_except_for_owned_node_pointers() -> None:
                     (
                         Field("name", "identifier", optional=True),
                         Field("kind", "Kind", optional=True),
-                        Field("embedded", "Child", by_value=True, optional=True),
+                        Field(
+                            "embedded",
+                            "Child",
+                            by_value=True,
+                            optional=True,
+                            traversal_skip=True,
+                        ),
                         Field("pointer", "Child", optional=True),
                     ),
                 ),
@@ -351,18 +420,14 @@ def test_traits_cannot_be_choice_alternatives() -> None:
         generate_cpp(parsed, "bad.hpp")
 
 
-def test_transient_fields_are_still_generated() -> None:
+def test_implementation_fields_are_generated() -> None:
     parsed = ParsedDefinitionFile(
-        Module(
-            "example",
-            (
-                Node(
-                    "FunctionDefinition",
-                    (Field("function_scope", "scope", transient=True),),
-                ),
-            ),
-        ),
+        Module("example", (Node("FunctionDefinition"),)),
         (TypeMapping("scope", "std::unique_ptr<scope>"),),
+        implementation=parse_implementation(
+            "implementation for example\n"
+            "add fields\n    FunctionDefinition.function_scope: scope\nend\n"
+        ),
     )
 
     header = generate_cpp(parsed, "example.hpp").header

@@ -5,6 +5,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from silwright._version import silwright_version
 from silwright.diagnostics import (
     DiagnosticError,
     ErrorCode,
@@ -23,6 +24,11 @@ from silwright.visitor_generator import generate_visitor_cpp
 def main(argv: Sequence[str] | None = None) -> int:
     """Generate C++ files from a node definition."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"Silwright {silwright_version() or 'unknown'}",
+    )
     parser.add_argument("definition", type=Path, help="path to a .ndef file")
     args = parser.parse_args(argv)
     definition: Path = args.definition
@@ -53,7 +59,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _generate(definition: Path) -> int:
-    validated = analyze(parse_definition_file(definition))
+    parsed = parse_definition_file(definition)
+    validated = analyze(parsed)
     stem = definition.stem
     model_header_path = definition.with_suffix(".hpp")
     model_source_path = definition.with_suffix(".cpp")
@@ -96,5 +103,11 @@ def _generate(definition: Path) -> int:
         ),
         definition,
     )
+    if parsed.implementation is None:
+        implementation_name = definition.with_suffix(".nimpl").name
+        print(
+            f"No sibling implementation file found ({implementation_name}). "
+            "Using default policies."
+        )
     print(f"generated {', '.join(map(str, generated))}")
     return 0

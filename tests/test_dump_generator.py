@@ -8,6 +8,7 @@ from silwright import (
     Trait,
     TypeMapping,
     generate_dump_cpp,
+    parse_implementation,
 )
 
 
@@ -27,16 +28,26 @@ def _module() -> ParsedDefinitionFile:
                         Field("label", "identifier"),
                         Field("child", "Expr"),
                         Field("items", "Expr", multiple=True),
-                        Field("inline_item", "Text", by_value=True),
+                        Field(
+                            "inline_item", "Text", by_value=True, traversal_skip=True
+                        ),
                         Field("optional_label", "identifier", optional=True),
-                        Field("optional_item", "Text", by_value=True, optional=True),
-                        Field("cache", "identifier", transient=True),
+                        Field(
+                            "optional_item",
+                            "Text",
+                            by_value=True,
+                            optional=True,
+                            traversal_skip=True,
+                        ),
                     ),
                     traits=("Location",),
                 ),
             ),
         ),
         (TypeMapping("identifier", "std::string"),),
+        implementation=parse_implementation(
+            "implementation for syntax\nadd fields\n    Group.cache: identifier\nend\n"
+        ),
     )
 
 

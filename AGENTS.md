@@ -31,6 +31,9 @@
   Build the site with `uv run --group docs mkdocs build --strict`.
 - Treat MkDocs warnings and broken navigation or links as issues to fix before
   completing a documentation change.
+- When making changes to the languages defined in this project, like the NDEF or
+  NIMPL files but also any other special languages introduced by Silwright, make
+  sure to update any corresponding documentation.
 
 ## Design decisions
 

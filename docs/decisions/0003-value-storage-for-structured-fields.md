@@ -2,7 +2,9 @@
 
 **Date:** 2026-06-29
 
-**Status:** active
+**Status:** superseded
+
+**Superseded by:** [Separate structural definitions from implementation definitions](0015-separate-structural-and-implementation-definitions.md)
 
 ## Context
 

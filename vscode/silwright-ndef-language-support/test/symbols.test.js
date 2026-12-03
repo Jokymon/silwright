@@ -4,8 +4,10 @@ const {
   findBackendMappings,
   findChoiceAlternativeReferences,
   findDeclarations,
+  findFieldDeclaration,
   findFieldTypeReferences,
   findLocalDefinitionAtOffset,
+  findNimplReferenceAtOffset,
   findTraitReferences,
   findTypeReferences,
 } = require("../src/symbols");
@@ -58,8 +60,8 @@ test("finds field type references with modifiers", () => {
     "node FunctionCall",
     "    target: Expr",
     "    arguments: fixed *Expr",
-    "    metadata: ?value Metadata",
-    "    cache: transient scope // ignored comment: Fake",
+    "    metadata: ?Metadata",
+    "    cache: scope // ignored comment: Fake",
     "end",
   ].join("\n");
 
@@ -72,6 +74,22 @@ test("finds field type references with modifiers", () => {
   for (const reference of references) {
     assert.equal(text.slice(reference.start, reference.end), reference.name);
   }
+});
+
+test("treats former NDEF modifiers as ordinary identifiers", () => {
+  const text = [
+    "node Item",
+    "    value: transient",
+    "    transient: value",
+    "    old_storage: value Item",
+    "    old_tooling: transient Item",
+    "end",
+  ].join("\r\n");
+
+  assert.deepEqual(
+    findFieldTypeReferences(text).map((reference) => reference.name),
+    ["transient", "value"],
+  );
 });
 
 test("finds choice alternative references with flexible separators", () => {
@@ -187,4 +205,85 @@ test("finds backend map mappings", () => {
 
   assert.deepEqual([...mappings.keys()], ["identifier", "number"]);
   assert.equal(mappings.get("identifier").start, text.indexOf("identifier"));
+});
+
+test("resolves NIMPL apply references to qualified node and trait fields", () => {
+  const implementation = [
+    "implementation for sample",
+    "apply storage:value, traversal:skip for // comment",
+    "    Root . item // Other.item",
+    "    Metadata.item",
+    "end",
+    "Root.item",
+  ].join("\r\n");
+  const definition = [
+    "module sample",
+    "node Other",
+    "    item: Item",
+    "end",
+    "node Root with Metadata // comment",
+    "    // item: Item",
+    "    item: ?Item",
+    "end",
+    "trait Metadata",
+    "    item: number",
+    "end",
+  ].join("\r\n");
+
+  for (const [owner, usage, declaration] of [
+    ["Root", "item //", "item: ?Item"],
+    ["Metadata", "item\r\nend", "item: number"],
+  ]) {
+    const offset = implementation.indexOf(usage);
+    const reference = findNimplReferenceAtOffset(implementation, offset);
+    assert.deepEqual(reference, { kind: "field", owner, name: "item" });
+    const start = definition.indexOf(declaration);
+    assert.deepEqual(findFieldDeclaration(definition, reference.owner, reference.name), {
+      start, end: start + 4,
+    });
+  }
+  assert.equal(findFieldDeclaration(definition, "Missing", "item"), undefined);
+  assert.equal(findFieldDeclaration(definition, "Root", "missing"), undefined);
+  assert.equal(findNimplReferenceAtOffset(implementation, implementation.indexOf("Other.item") + 6), undefined);
+  assert.equal(findNimplReferenceAtOffset(implementation, implementation.lastIndexOf("item")), undefined);
+});
+
+test("resolves add-fields types and distinguishes them from names and comments", () => {
+  const implementation = [
+    "implementation for sample",
+    "add fields",
+    "    Root.item: fixed * Item // fake: Missing",
+    "    Root.cache: ?number",
+    "end",
+  ].join("\n");
+  const definition = "module sample\nchoice Item\n    Leaf\nend\nnode Leaf\nend\n";
+
+  const reference = findNimplReferenceAtOffset(implementation, implementation.indexOf("Item"));
+  assert.deepEqual(reference, { kind: "type", name: "Item" });
+  const start = definition.indexOf("Item");
+  assert.deepEqual(findDeclarations(definition).get(reference.name), { start, end: start + 4 });
+  assert.deepEqual(findNimplReferenceAtOffset(implementation, implementation.indexOf("number")), {
+    kind: "type", name: "number",
+  });
+  assert.equal(findDeclarations(definition).get("number"), undefined);
+  assert.equal(findNimplReferenceAtOffset(implementation, implementation.indexOf("item")), undefined);
+  assert.equal(findNimplReferenceAtOffset(implementation, implementation.indexOf("Missing")), undefined);
+});
+
+test("resolves an applied field declared in a later add-fields block", () => {
+  const text = [
+    "implementation for sample",
+    "apply storage:weak for",
+    "    Head.parent",
+    "end",
+    "add fields",
+    "    Head.parent: Function",
+    "end",
+  ].join("\n");
+
+  const start = text.lastIndexOf("parent");
+  assert.deepEqual(findNimplReferenceAtOffset(text, text.indexOf("parent")), {
+    kind: "local",
+    declaration: { start, end: start + "parent".length },
+  });
 });

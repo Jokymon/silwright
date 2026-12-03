@@ -9,6 +9,7 @@ from silwright import (
     ParsedDefinitionFile,
     TypeMapping,
     generate_visitor_cpp,
+    parse_implementation,
 )
 
 
@@ -25,10 +26,13 @@ def _module() -> ParsedDefinitionFile:
                         Field("single", "Expr"),
                         Field("children", "Expr", multiple=True),
                         Field("arguments", "Expr", multiple=True, fixed=True),
-                        Field("embedded", "Leaf", by_value=True),
-                        Field("metadata", "Metadata", by_value=True),
-                        Field("projection", "PlaceElem", by_value=True),
-                        Field("tooling_child", "ToolingNode", transient=True),
+                        Field("embedded", "Leaf", by_value=True, traversal_skip=True),
+                        Field(
+                            "metadata", "Metadata", by_value=True, traversal_skip=True
+                        ),
+                        Field(
+                            "projection", "PlaceElem", by_value=True, traversal_skip=True
+                        ),
                         Field("scalar", "identifier"),
                     ),
                 ),
@@ -40,6 +44,9 @@ def _module() -> ParsedDefinitionFile:
             ),
         ),
         (TypeMapping("identifier", "std::string"),),
+        implementation=parse_implementation(
+            "implementation for syntax\nadd fields\n    Branch.tooling_child: ToolingNode\nend\n"
+        ),
     )
 
 
@@ -125,3 +132,23 @@ def test_unreferenced_node_remains_a_visitor_entry_point() -> None:
     header = generate_visitor_cpp(parsed, "syntax.hpp", "syntax_visitor.hpp").header
 
     assert "void visit(root& value);" in header
+
+
+def test_traversal_skip_omits_pointer_backed_field() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "syntax",
+            (
+                Node("Leaf"),
+                Node("Root", (Field("child", "Leaf", traversal_skip=True),)),
+            ),
+        ),
+        (),
+    )
+
+    generated = generate_visitor_cpp(parsed, "syntax.hpp", "syntax_visitor.hpp")
+
+    assert "void visit(root& value);" in generated.header
+    assert "void visit(leaf& value);" not in generated.header
+    root_visit = generated.source[generated.source.index("void visitor::visit(root& value)") :]
+    assert "value.child" not in root_visit

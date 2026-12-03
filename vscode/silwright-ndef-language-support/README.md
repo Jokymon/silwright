@@ -1,14 +1,17 @@
 # Silwright NDEF Language Support
 
-Basic Visual Studio Code language support for Silwright `.ndef` and `backend_cpp.map` files.
+Basic Visual Studio Code language support for Silwright `.ndef`, `.nimpl`, and
+`backend_cpp.map` files.
 
 ## Features
 
-- TextMate syntax highlighting for `module`, `node`, `trait`, `choice`, `enum`, `end`, `value`,
-  `transient`, `fixed`, `with`, and `allwith`
+- TextMate syntax highlighting for `module`, `node`, `trait`, `choice`, `enum`, `end`,
+  `fixed`, `with`, and `allwith`
 - Highlighting for `*` and `|` operators and `//` line comments
 - Declaration-name and field-name highlighting
 - Basic highlighting for `backend_cpp.map` mappings and `@include` directives
+- NIMPL highlighting for implementation headers, `add fields` declarations, `apply` policies,
+  and qualified field names, with block folding, indentation, and line comments
 - Semantic highlighting for NDEF field types, choice alternatives, and traits in `with` and
   `allwith` lists declared in the current `.ndef` file, plus field types mapped in the sibling
   `backend_cpp.map`
@@ -35,5 +38,11 @@ Basic Visual Studio Code language support for Silwright `.ndef` and `backend_cpp
 
 ## Notes
 
-The extension resolves declarations and backend mappings within the currently opened `.ndef`
-file and its sibling `backend_cpp.map`. It does not require a language server.
+In a `.nimpl` file, use Go to Definition on the field name in an `apply` block or on the
+type after the colon in an `add fields` declaration. For example, in `simple_lang.nimpl`,
+`Place.base` in an `apply` block jumps to the `base` field in the sibling `simple_lang.ndef`.
+An applied field declared in `add fields` jumps to that declaration in the same `.nimpl` file.
+
+NIMPL type lookup covers declarations in the sibling `.ndef` file. Backend-map navigation is
+available from NDEF field types through the sibling `backend_cpp.map`. The extension runs
+without a language server.

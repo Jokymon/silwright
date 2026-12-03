@@ -1,13 +1,19 @@
 const DECLARATION_PATTERN =
   /^\s*(?:node|trait|choice|enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b/gm;
 const FIELD_TYPE_PATTERN =
-  /^\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*(?:fixed\s+)?(?:[*?]\s*)?(?:value\s+)?(?:transient\s+)?([A-Za-z_][A-Za-z0-9_]*)\b/gm;
+  /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*:[ \t]*(?:fixed(?=[ \t*?])[ \t]*)?[*?]?[ \t]*([A-Za-z_][A-Za-z0-9_]*)(?=[ \t]*\r?$)/gm;
 const CHOICE_BLOCK_PATTERN =
   /^[ \t]*choice[ \t]+[A-Za-z_][A-Za-z0-9_]*(?:[ \t]+allwith[ \t]+[A-Za-z_][A-Za-z0-9_]*(?:[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)*)?[ \t]*\r?\n(?<body>[\s\S]*?)^[ \t]*end\b/gm;
 const TRAIT_LIST_PATTERN =
   /^[ \t]*(?:node[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+with|choice[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+allwith)[ \t]+(?<traits>[A-Za-z_][A-Za-z0-9_]*(?:[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)*)/gm;
 const NAME_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/g;
 const BACKEND_MAPPING_PATTERN = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:/gm;
+const STRUCTURED_DECLARATION_PATTERN = /^\s*(?:node|trait)\s+([A-Za-z_][A-Za-z0-9_]*)\b/;
+const FIELD_NAME_PATTERN = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:/d;
+const ADDED_FIELD_PATTERN =
+  /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:fixed(?=\s|[*?])\s*)?[*?]?\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/d;
+const APPLIED_FIELD_PATTERN =
+  /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/d;
 
 /**
  * Find type declarations in an NDEF document.
@@ -161,6 +167,74 @@ function findLocalDefinitionAtOffset(text, offset) {
   return undefined;
 }
 
+function findFieldDeclaration(text, ownerName, fieldName) {
+  let owner;
+  for (const { 0: line, index } of stripNdefComments(text).matchAll(/^[^\r\n]+/gm)) {
+    const header = STRUCTURED_DECLARATION_PATTERN.exec(line);
+    if (header) {
+      owner = header[1];
+    } else if (/^\s*end\s*$/.test(line)) {
+      owner = undefined;
+    } else if (owner === ownerName) {
+      const field = FIELD_NAME_PATTERN.exec(line);
+      if (field?.[1] === fieldName) {
+        const [start, end] = field.indices[1];
+        return { start: index + start, end: index + end };
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Resolve a NIMPL field use or type reference at the cursor. Fields added in the
+ * implementation can be declared in any add-fields block.
+ */
+function findNimplReferenceAtOffset(text, offset) {
+  const addedFields = new Map();
+  let section;
+  let reference;
+
+  for (const { 0: line, index } of stripNdefComments(text).matchAll(/^[^\r\n]+/gm)) {
+    if (/^\s*add\s+fields\s*$/.test(line)) {
+      section = "add";
+    } else if (/^\s*apply\s+.*\s+for\s*$/.test(line)) {
+      section = "apply";
+    } else if (/^\s*end\s*$/.test(line)) {
+      section = undefined;
+    } else if (section === "add") {
+      const field = ADDED_FIELD_PATTERN.exec(line);
+      if (field) {
+        const [, owner, name, type] = field;
+        const [nameStart, nameEnd] = field.indices[2];
+        const key = `${owner}.${name}`;
+        if (!addedFields.has(key)) {
+          addedFields.set(key, { start: index + nameStart, end: index + nameEnd });
+        }
+        const [typeStart, typeEnd] = field.indices[3];
+        if (index + typeStart <= offset && offset < index + typeEnd) {
+          return { kind: "type", name: type };
+        }
+      }
+    } else if (section === "apply") {
+      const field = APPLIED_FIELD_PATTERN.exec(line);
+      if (field) {
+        const [, owner, name] = field;
+        const [start, end] = field.indices[2];
+        if (index + start <= offset && offset < index + end) {
+          reference = { kind: "field", owner, name };
+        }
+      }
+    }
+  }
+
+  if (reference) {
+    const declaration = addedFields.get(`${reference.owner}.${reference.name}`);
+    return declaration ? { kind: "local", declaration } : reference;
+  }
+  return undefined;
+}
+
 /**
  * Find C++ backend map type mappings.
  *
@@ -207,8 +281,10 @@ module.exports = {
   findBackendMappings,
   findChoiceAlternativeReferences,
   findDeclarations,
+  findFieldDeclaration,
   findFieldTypeReferences,
   findLocalDefinitionAtOffset,
+  findNimplReferenceAtOffset,
   findTraitReferences,
   findTypeReferences,
 };

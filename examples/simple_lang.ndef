@@ -26,8 +26,8 @@ end
 
 // Description of a storage place
 node Place
-    base: value BaseVar
-    projection: *value PlaceElem
+    base: BaseVar
+    projection: *PlaceElem
 end
 
 node Number
@@ -60,18 +60,18 @@ node FieldInitialisation
 end
 
 node StoreRecordExpression
-    target: value Place
-    initialisations: *value FieldInitialisation
+    target: Place
+    initialisations: *FieldInitialisation
     stored_type: type
 end
 
 node LoadExpression
-    source: value Place
+    source: Place
     assigned_type: type
 end
 
 node StoreExpression
-    target: value Place
+    target: Place
     value: Expr
     stored_type: type
 end
@@ -157,14 +157,13 @@ node FunctionHead with Location
 end
 
 node FunctionDefinition with Attributes
-    head: value FunctionHead
+    head: FunctionHead
     code: *Expr
-    function_scope: transient scope
 end
 
 node ImportDefinition with Location
     ns_name: identifier
-    function_head: value FunctionHead
+    function_head: FunctionHead
     alias: ?identifier
 end
 

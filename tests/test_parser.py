@@ -6,14 +6,19 @@ from silwright import (
     CppBackendConfig,
     Enum,
     Field,
+    FieldReference,
+    Implementation,
+    ImplementationField,
     Module,
     Node,
     ParsedDefinitionFile,
+    PolicyApplication,
     Trait,
     TypeMapping,
     parse_cpp_backend_config,
     parse_definition_file,
     parse_definitions,
+    parse_implementation,
     parse_type_mappings,
 )
 
@@ -169,24 +174,43 @@ end
     )
 
 
-def test_value_modifier_parses_for_single_and_repeated_fields() -> None:
+def test_parse_implementation_fields_and_policies() -> None:
     source = """\
-module example
-node Function
-    head: value FunctionHead
-    parameters: *value Parameter
+implementation for example
+
+add fields
+    Function.function_scope: scope
+end
+
+apply storage:value, traversal:skip for
+    Function.head
+    Function.parameters
+end
+
+apply storage:weak for
+    Function.parent
 end
 """
 
-    assert parse_definitions(source) == Module(
-        "example",
-        (
-            Node(
+    assert parse_implementation(source) == Implementation(
+        module_name="example",
+        added_fields=(
+            ImplementationField(
                 "Function",
+                Field("function_scope", "scope"),
+            ),
+        ),
+        policy_applications=(
+            PolicyApplication(
+                ("storage:value", "traversal:skip"),
                 (
-                    Field("head", "FunctionHead", by_value=True),
-                    Field("parameters", "Parameter", multiple=True, by_value=True),
+                    FieldReference("Function", "head"),
+                    FieldReference("Function", "parameters"),
                 ),
+            ),
+            PolicyApplication(
+                ("storage:weak",),
+                (FieldReference("Function", "parent"),),
             ),
         ),
     )
@@ -197,7 +221,7 @@ def test_fixed_modifier_parses_for_repeated_fields() -> None:
 module example
 node FunctionCall
     arguments: fixed *Expr
-    parameters: fixed *value Parameter
+    parameters: fixed *Parameter
 end
 """
 
@@ -208,7 +232,7 @@ end
                 "FunctionCall",
                 (
                     Field("arguments", "Expr", multiple=True, fixed=True),
-                    Field("parameters", "Parameter", multiple=True, by_value=True, fixed=True),
+                    Field("parameters", "Parameter", multiple=True, fixed=True),
                 ),
             ),
         ),
@@ -223,12 +247,12 @@ def test_value_remains_valid_as_a_field_name() -> None:
     )
 
 
-def test_optional_modifier_parses_for_builtin_and_value_fields() -> None:
+def test_optional_modifier_parses_for_fields() -> None:
     source = """\
 module example
 node Item
     label: ?identifier
-    metadata: ?value Metadata
+    metadata: ?Metadata
     child: ?Child
 end
 """
@@ -240,7 +264,7 @@ end
                 "Item",
                 (
                     Field("label", "identifier", optional=True),
-                    Field("metadata", "Metadata", by_value=True, optional=True),
+                    Field("metadata", "Metadata", optional=True),
                     Field("child", "Child", optional=True),
                 ),
             ),
@@ -281,23 +305,12 @@ end
     )
 
 
-def test_transient_field_modifier_is_parsed() -> None:
-    source = """\
-module example
-node FunctionDefinition
-    function_scope: transient scope
-end
-"""
+@pytest.mark.parametrize("modifier", ("value", "transient"))
+def test_implementation_modifiers_are_not_accepted_in_ndef(modifier: str) -> None:
+    source = f"module example\nnode Item\n    child: {modifier} Child\nend\n"
 
-    assert parse_definitions(source) == Module(
-        "example",
-        (
-            Node(
-                "FunctionDefinition",
-                (Field("function_scope", "scope", transient=True),),
-            ),
-        ),
-    )
+    with pytest.raises(UnexpectedInput):
+        parse_definitions(source)
 
 
 def test_comments_and_blank_lines_between_declarations_are_ignored() -> None:
@@ -343,11 +356,26 @@ def test_parse_definition_file_loads_sibling_cpp_backend_map(tmp_path) -> None:
     (tmp_path / "backend_cpp.map").write_text(
         '@include <cstdint>\n@include "types.hpp"\nnumber: long\n'
     )
+    (tmp_path / "example.nimpl").write_text(
+        "implementation for example\n"
+        "add fields\n"
+        "    Value.cache: number\n"
+        "end\n"
+    )
 
     assert parse_definition_file(definition_path) == ParsedDefinitionFile(
         module=Module("example", (Node("Value", (Field("value", "number"),)),)),
         type_mappings=(TypeMapping("number", "long"),),
         backend_includes=("<cstdint>", '"types.hpp"'),
+        implementation=Implementation(
+            "example",
+            (
+                ImplementationField(
+                    "Value",
+                    Field("cache", "number"),
+                ),
+            ),
+        ),
     )
 
 
