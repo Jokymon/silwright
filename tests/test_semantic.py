@@ -69,12 +69,7 @@ def test_analysis_applies_implementation_fields_and_policies() -> None:
             (
                 ImplementationField(
                     "Parent",
-                    Field(
-                        "scope",
-                        "scope",
-                        transient=True,
-                        traversal_skip=True,
-                    ),
+                    Field("scope", "scope"),
                 ),
             ),
             (
@@ -92,7 +87,7 @@ def test_analysis_applies_implementation_fields_and_policies() -> None:
     assert isinstance(parent, Node)
     assert parent.fields == (
         Field("child", "Child", by_value=True, traversal_skip=True),
-        Field("scope", "scope", transient=True, traversal_skip=True),
+        Field("scope", "scope", implementation_only=True, traversal_skip=True),
     )
     header = generate_cpp(validated, "syntax.hpp").header
     assert "child child;" in header
@@ -194,12 +189,7 @@ def test_analysis_applies_weak_storage_to_added_backlink() -> None:
             (
                 ImplementationField(
                     "Child",
-                    Field(
-                        "parent",
-                        "Parent",
-                        transient=True,
-                        traversal_skip=True,
-                    ),
+                    Field("parent", "Parent"),
                 ),
             ),
             (
@@ -219,7 +209,7 @@ def test_analysis_applies_weak_storage_to_added_backlink() -> None:
         Field(
             "parent",
             "Parent",
-            transient=True,
+            implementation_only=True,
             traversal_skip=True,
             weak_pointer=True,
         ),

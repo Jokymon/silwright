@@ -197,12 +197,7 @@ end
         added_fields=(
             ImplementationField(
                 "Function",
-                Field(
-                    "function_scope",
-                    "scope",
-                    transient=True,
-                    traversal_skip=True,
-                ),
+                Field("function_scope", "scope"),
             ),
         ),
         policy_applications=(
@@ -377,12 +372,7 @@ def test_parse_definition_file_loads_sibling_cpp_backend_map(tmp_path) -> None:
             (
                 ImplementationField(
                     "Value",
-                    Field(
-                        "cache",
-                        "number",
-                        transient=True,
-                        traversal_skip=True,
-                    ),
+                    Field("cache", "number"),
                 ),
             ),
         ),

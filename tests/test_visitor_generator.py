@@ -9,6 +9,7 @@ from silwright import (
     ParsedDefinitionFile,
     TypeMapping,
     generate_visitor_cpp,
+    parse_implementation,
 )
 
 
@@ -32,7 +33,6 @@ def _module() -> ParsedDefinitionFile:
                         Field(
                             "projection", "PlaceElem", by_value=True, traversal_skip=True
                         ),
-                        Field("tooling_child", "ToolingNode", transient=True),
                         Field("scalar", "identifier"),
                     ),
                 ),
@@ -44,6 +44,9 @@ def _module() -> ParsedDefinitionFile:
             ),
         ),
         (TypeMapping("identifier", "std::string"),),
+        implementation=parse_implementation(
+            "implementation for syntax\nadd fields\n    Branch.tooling_child: ToolingNode\nend\n"
+        ),
     )
 
 

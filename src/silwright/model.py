@@ -15,7 +15,7 @@ class Field:
     multiple: bool = False
     by_value: bool = False
     optional: bool = False
-    transient: bool = False
+    implementation_only: bool = False
     fixed: bool = False
     traversal_skip: bool = False
     weak_pointer: bool = False

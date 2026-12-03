@@ -143,7 +143,8 @@ def _apply_implementation(parsed: ParsedDefinitionFile) -> ParsedDefinitionFile:
     for addition in implementation.added_fields:
         owner = structured_owner(addition.owner_name, addition.location)
         index = indices[addition.owner_name]
-        definitions[index] = replace(owner, fields=(*owner.fields, addition.field))
+        field = replace(addition.field, implementation_only=True, traversal_skip=True)
+        definitions[index] = replace(owner, fields=(*owner.fields, field))
 
     supported_policies = {"storage:value", "storage:weak", "traversal:skip"}
     for application in implementation.policy_applications:
@@ -661,7 +662,7 @@ def _visitable_definition_names(
                 if field.type_name not in structured:
                     continue
                 referenced.add(field.type_name)
-                if not field.traversal_skip and not field.transient:
+                if not field.traversal_skip:
                     visitable.add(field.type_name)
         elif isinstance(item, Choice):
             referenced.update(
@@ -693,7 +694,7 @@ def _transformer_multiple_definition_names(
         if not isinstance(item, Node):
             continue
         for field in item.fields:
-            if not field.multiple or field.traversal_skip or field.transient:
+            if not field.multiple or field.traversal_skip:
                 continue
             if field.type_name in structured and field.type_name in visitable_names:
                 multiple.add(field.type_name)
@@ -749,7 +750,6 @@ def _validate_transformer_return_choices(
             target = declarations.get(field.type_name)
             if (
                 field.traversal_skip
-                or field.transient
                 or not isinstance(target, Node)
                 or target.name not in transformer_return_choices
             ):

@@ -8,6 +8,7 @@ from silwright import (
     ParsedDefinitionFile,
     SemanticError,
     TypeMapping,
+    parse_implementation,
 )
 from silwright.semantic import analyze
 from silwright.transformer_generator import generate_transformer_cpp
@@ -28,7 +29,6 @@ def _module() -> ParsedDefinitionFile:
                         Field("children", "Expr", multiple=True),
                         Field("arguments", "Expr", multiple=True, fixed=True),
                         Field("embedded", "Leaf", by_value=True, traversal_skip=True),
-                        Field("tooling_child", "Other", transient=True),
                         Field("scalar", "identifier"),
                     ),
                 ),
@@ -50,6 +50,9 @@ def _module() -> ParsedDefinitionFile:
             ),
         ),
         (TypeMapping("identifier", "std::string"),),
+        implementation=parse_implementation(
+            "implementation for syntax\nadd fields\n    Branch.tooling_child: Other\nend\n"
+        ),
     )
 
 

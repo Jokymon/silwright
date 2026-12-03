@@ -1,7 +1,7 @@
 const DECLARATION_PATTERN =
   /^\s*(?:node|trait|choice|enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b/gm;
 const FIELD_TYPE_PATTERN =
-  /^\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*(?:fixed\s+)?(?:[*?]\s*)?(?:value\s+)?(?:transient\s+)?([A-Za-z_][A-Za-z0-9_]*)\b/gm;
+  /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*:[ \t]*(?:fixed(?=[ \t*?])[ \t]*)?[*?]?[ \t]*([A-Za-z_][A-Za-z0-9_]*)(?=[ \t]*\r?$)/gm;
 const CHOICE_BLOCK_PATTERN =
   /^[ \t]*choice[ \t]+[A-Za-z_][A-Za-z0-9_]*(?:[ \t]+allwith[ \t]+[A-Za-z_][A-Za-z0-9_]*(?:[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)*)?[ \t]*\r?\n(?<body>[\s\S]*?)^[ \t]*end\b/gm;
 const TRAIT_LIST_PATTERN =

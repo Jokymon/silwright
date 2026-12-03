@@ -14,6 +14,7 @@ from silwright import (
     TypeMapping,
     cpp_name,
     generate_cpp,
+    parse_implementation,
 )
 from silwright.generator import generate_cpp_files
 
@@ -419,18 +420,14 @@ def test_traits_cannot_be_choice_alternatives() -> None:
         generate_cpp(parsed, "bad.hpp")
 
 
-def test_transient_fields_are_still_generated() -> None:
+def test_implementation_fields_are_generated() -> None:
     parsed = ParsedDefinitionFile(
-        Module(
-            "example",
-            (
-                Node(
-                    "FunctionDefinition",
-                    (Field("function_scope", "scope", transient=True),),
-                ),
-            ),
-        ),
+        Module("example", (Node("FunctionDefinition"),)),
         (TypeMapping("scope", "std::unique_ptr<scope>"),),
+        implementation=parse_implementation(
+            "implementation for example\n"
+            "add fields\n    FunctionDefinition.function_scope: scope\nend\n"
+        ),
     )
 
     header = generate_cpp(parsed, "example.hpp").header

@@ -7,6 +7,10 @@
 - Add NIMPL syntax highlighting and Go to Definition for policy field references and added-field
   types declared in the sibling NDEF file.
 
+### Fixed
+
+- Align NDEF highlighting and field type lookup with the current field syntax.
+
 ## 0.10.1 - 2026-10-23
 
 - Publish the extension under the `capystudio` publisher ID.

@@ -60,8 +60,8 @@ test("finds field type references with modifiers", () => {
     "node FunctionCall",
     "    target: Expr",
     "    arguments: fixed *Expr",
-    "    metadata: ?value Metadata",
-    "    cache: transient scope // ignored comment: Fake",
+    "    metadata: ?Metadata",
+    "    cache: scope // ignored comment: Fake",
     "end",
   ].join("\n");
 
@@ -74,6 +74,22 @@ test("finds field type references with modifiers", () => {
   for (const reference of references) {
     assert.equal(text.slice(reference.start, reference.end), reference.name);
   }
+});
+
+test("treats former NDEF modifiers as ordinary identifiers", () => {
+  const text = [
+    "node Item",
+    "    value: transient",
+    "    transient: value",
+    "    old_storage: value Item",
+    "    old_tooling: transient Item",
+    "end",
+  ].join("\r\n");
+
+  assert.deepEqual(
+    findFieldTypeReferences(text).map((reference) => reference.name),
+    ["transient", "value"],
+  );
 });
 
 test("finds choice alternative references with flexible separators", () => {
