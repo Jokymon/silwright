@@ -145,7 +145,7 @@ def _apply_implementation(parsed: ParsedDefinitionFile) -> ParsedDefinitionFile:
         index = indices[addition.owner_name]
         definitions[index] = replace(owner, fields=(*owner.fields, addition.field))
 
-    supported_policies = {"storage:value", "traversal:skip"}
+    supported_policies = {"storage:value", "storage:weak", "traversal:skip"}
     for application in implementation.policy_applications:
         for policy in application.policies:
             if policy not in supported_policies:
@@ -174,6 +174,8 @@ def _apply_implementation(parsed: ParsedDefinitionFile) -> ParsedDefinitionFile:
             for policy in application.policies:
                 if policy == "storage:value":
                     field = replace(field, by_value=True)
+                elif policy == "storage:weak":
+                    field = replace(field, weak_pointer=True)
                 elif policy == "traversal:skip":
                     field = replace(field, traversal_skip=True)
             fields = list(owner.fields)
@@ -272,6 +274,20 @@ def _validate_modifiers(
                     field.location,
                 )
             target = declarations.get(field.type_name)
+            if field.by_value and field.weak_pointer:
+                raise SemanticError(
+                    f"field {field.name!r} in {owner.name} cannot use both "
+                    "storage:value and storage:weak",
+                    ErrorCode.INVALID_FIELD_MODIFIER,
+                    field.location,
+                )
+            if field.weak_pointer and not isinstance(target, (Node, Choice)):
+                raise SemanticError(
+                    f"weak field {field.name!r} in {owner.name} must reference "
+                    "a node or choice",
+                    ErrorCode.INVALID_FIELD_MODIFIER,
+                    field.location,
+                )
             if isinstance(owner, Trait) and field.by_value and isinstance(
                 target, (Node, Choice)
             ):
@@ -290,6 +306,17 @@ def _validate_modifiers(
                     f"value field {field.name!r} in {owner.name} must currently use "
                     "the traversal:skip policy",
                     ErrorCode.UNSUPPORTED_VALUE_TRAVERSAL,
+                    field.location,
+                )
+            if (
+                field.weak_pointer
+                and not field.traversal_skip
+                and isinstance(target, (Node, Choice))
+            ):
+                raise SemanticError(
+                    f"weak field {field.name!r} in {owner.name} must currently use "
+                    "the traversal:skip policy",
+                    ErrorCode.UNSUPPORTED_WEAK_TRAVERSAL,
                     field.location,
                 )
 
@@ -531,6 +558,7 @@ def _repeated_pointer_choices(
         for field in definition.fields
         if field.multiple
         and not field.by_value
+        and not field.weak_pointer
         and isinstance(declarations.get(field.type_name), Choice)
     }
     return tuple(choice for choice in ordered_choices if choice.name in referenced)

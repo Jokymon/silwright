@@ -138,6 +138,43 @@ def test_generate_cpp_omits_list_alias_for_repeated_value_choice() -> None:
     assert "using expr_list" not in header
 
 
+def test_weak_fields_generate_non_owning_raw_pointers() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "example",
+            (
+                Node("Leaf"),
+                Choice("Expr", ("Leaf",)),
+                Node(
+                    "Parent",
+                    (
+                        Field(
+                            "single",
+                            "Expr",
+                            traversal_skip=True,
+                            weak_pointer=True,
+                        ),
+                        Field(
+                            "many",
+                            "Expr",
+                            multiple=True,
+                            traversal_skip=True,
+                            weak_pointer=True,
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        (),
+    )
+
+    header = generate_cpp(parsed, "example.hpp").header
+
+    assert "expr* single = nullptr;" in header
+    assert "std::vector<expr*> many;" in header
+    assert "using expr_list" not in header
+
+
 def test_generate_cpp_emits_deduplicated_backend_includes() -> None:
     parsed = ParsedDefinitionFile(
         Module("example", (Node("Value", (Field("value", "index"),)),)),

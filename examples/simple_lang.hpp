@@ -191,6 +191,7 @@ struct binary_expression {
 struct function_head : public location {
     std::string name;
     function_signature signature;
+    function_definition* parent_function = nullptr;
 };
 
 struct function_definition : public attributes {

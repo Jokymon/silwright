@@ -186,6 +186,10 @@ apply storage:value, traversal:skip for
     Function.head
     Function.parameters
 end
+
+apply storage:weak for
+    Function.parent
+end
 """
 
     assert parse_implementation(source) == Implementation(
@@ -208,6 +212,10 @@ end
                     FieldReference("Function", "head"),
                     FieldReference("Function", "parameters"),
                 ),
+            ),
+            PolicyApplication(
+                ("storage:weak",),
+                (FieldReference("Function", "parent"),),
             ),
         ),
     )

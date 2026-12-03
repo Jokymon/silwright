@@ -111,12 +111,12 @@ def test_analysis_applies_implementation_fields_and_policies() -> None:
                 "syntax",
                 policy_applications=(
                     PolicyApplication(
-                        ("storage:weak",),
+                        ("storage:unknown",),
                         (FieldReference("Parent", "child"),),
                     ),
                 ),
             ),
-            "unknown implementation policy 'storage:weak'",
+            "unknown implementation policy 'storage:unknown'",
         ),
         (
             Implementation(
@@ -182,6 +182,89 @@ def test_value_storage_currently_requires_skipped_traversal() -> None:
         SemanticError,
         match="value field 'child' in Parent must currently use the traversal:skip policy",
     ):
+        analyze(parsed)
+
+
+def test_analysis_applies_weak_storage_to_added_backlink() -> None:
+    parsed = ParsedDefinitionFile(
+        Module("syntax", (Node("Child"), Node("Parent"))),
+        (),
+        implementation=Implementation(
+            "syntax",
+            (
+                ImplementationField(
+                    "Child",
+                    Field(
+                        "parent",
+                        "Parent",
+                        transient=True,
+                        traversal_skip=True,
+                    ),
+                ),
+            ),
+            (
+                PolicyApplication(
+                    ("storage:weak",),
+                    (FieldReference("Child", "parent"),),
+                ),
+            ),
+        ),
+    )
+
+    validated = analyze(parsed)
+
+    child = validated.declarations["Child"]
+    assert isinstance(child, Node)
+    assert child.fields == (
+        Field(
+            "parent",
+            "Parent",
+            transient=True,
+            traversal_skip=True,
+            weak_pointer=True,
+        ),
+    )
+    assert "parent* parent = nullptr;" in generate_cpp(
+        validated, "syntax.hpp"
+    ).header
+
+
+@pytest.mark.parametrize(
+    ("field", "policies", "message"),
+    (
+        (
+            Field("child", "Child"),
+            ("storage:weak",),
+            "weak field 'child' in Parent must currently use the traversal:skip policy",
+        ),
+        (
+            Field("value", "number", traversal_skip=True),
+            ("storage:weak",),
+            "weak field 'value' in Parent must reference a node or choice",
+        ),
+        (
+            Field("child", "Child", traversal_skip=True),
+            ("storage:value", "storage:weak"),
+            "field 'child' in Parent cannot use both storage:value and storage:weak",
+        ),
+    ),
+)
+def test_analysis_rejects_invalid_weak_storage(
+    field: Field, policies: tuple[str, ...], message: str
+) -> None:
+    mappings = (TypeMapping("number", "long"),) if field.type_name == "number" else ()
+    parsed = ParsedDefinitionFile(
+        Module("syntax", (Node("Child"), Node("Parent", (field,)))),
+        mappings,
+        implementation=Implementation(
+            "syntax",
+            policy_applications=(
+                PolicyApplication(policies, (FieldReference("Parent", field.name),)),
+            ),
+        ),
+    )
+
+    with pytest.raises(SemanticError, match=re.escape(message)):
         analyze(parsed)
 
 

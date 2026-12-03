@@ -18,6 +18,7 @@ class Field:
     transient: bool = False
     fixed: bool = False
     traversal_skip: bool = False
+    weak_pointer: bool = False
     location: SourceLocation | None = dataclass_field(default=None, compare=False)
     type_location: SourceLocation | None = dataclass_field(default=None, compare=False)
 

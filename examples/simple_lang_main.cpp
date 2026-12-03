@@ -76,6 +76,9 @@ int main() {
 
     simple_lang_xform xformer;
     auto new_fcts = xformer.rewrite(std::move(fct));
+    for (auto& rewritten_function : new_fcts) {
+        rewritten_function->head.parent_function = rewritten_function.get();
+    }
 
     dump_context context{
         .type_names = {"example_record"},

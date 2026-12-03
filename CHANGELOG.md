@@ -9,6 +9,8 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 
 ### Added
 
+- Add the NIMPL `storage:weak` field policy for non-owning node and choice pointers, including
+  null initialization, validation, documentation, and an example containing-node backlink.
 - Add optional `.nimpl` files for implementation-only fields and the `storage:value` and
   `traversal:skip` field policies, including comma-separated application of multiple policies
   to the same fields, separating C++ representation concerns from NDEF structure.
