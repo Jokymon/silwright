@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 
 ### Added
 
+- Add `silwright --version` to print the installed package version.
 - Report when the CLI uses default policies because the sibling `.nimpl` file is missing.
 - Add VS Code syntax highlighting and definition navigation for `.nimpl` files.
 - Add the NIMPL `storage:weak` field policy for non-owning node and choice pointers, including

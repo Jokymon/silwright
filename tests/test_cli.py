@@ -1,8 +1,21 @@
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
 from silwright import cli
+
+
+def test_cli_reports_installed_version_without_definition(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(("--version",))
+
+    assert exit_info.value.code == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"Silwright {version('silwright')}\n"
+    assert captured.err == ""
 
 
 def test_cli_generates_all_outputs_after_all_rendering_succeeds(tmp_path: Path) -> None:

@@ -5,6 +5,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from silwright._version import silwright_version
 from silwright.diagnostics import (
     DiagnosticError,
     ErrorCode,
@@ -23,6 +24,11 @@ from silwright.visitor_generator import generate_visitor_cpp
 def main(argv: Sequence[str] | None = None) -> int:
     """Generate C++ files from a node definition."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"Silwright {silwright_version() or 'unknown'}",
+    )
     parser.add_argument("definition", type=Path, help="path to a .ndef file")
     args = parser.parse_args(argv)
     definition: Path = args.definition

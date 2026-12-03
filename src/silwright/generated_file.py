@@ -1,9 +1,10 @@
 """Common metadata and writing support for generated files."""
 
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+from silwright._version import silwright_version
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +18,7 @@ class GeneratedFile:
 def generated_file_banner(source_name: str, tool_version: str | None = None) -> str:
     """Render the comment placed at the beginning of every generated file."""
     tool = "Silwright"
-    resolved_version = _silwright_version() if tool_version is None else tool_version
+    resolved_version = silwright_version() if tool_version is None else tool_version
     if resolved_version is not None:
         tool = f"{tool} {resolved_version}"
     return (
@@ -87,11 +88,4 @@ def _read_existing(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return None
-
-
-def _silwright_version() -> str | None:
-    try:
-        return version("silwright")
-    except PackageNotFoundError:
         return None

@@ -6,6 +6,8 @@ the input languages are documented in the [language reference](language-referenc
 
 ## Inputs and generated files
 
+Run `silwright --version` to print the installed Silwright version.
+
 The current command-line workflow selects the C++ backend statically. For a definition such as
 `simple_lang.ndef`, it requires `backend_cpp.map` in the same directory and automatically loads
 an optional sibling `simple_lang.nimpl`. Dynamic backend selection and alternative map filenames
