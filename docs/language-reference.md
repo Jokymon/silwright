@@ -1,10 +1,11 @@
 # Language reference
 
-Silwright has two small input languages. NDEF files describe the structure of a node model,
-while backend map files connect otherwise external attribute types to a generation backend.
-NDEF does not assign a target-language representation, and the map language preserves target
-type spellings without interpreting them. The currently implemented
-[C++ backend](cpp_backend.md) defines how both inputs are represented.
+Silwright has three small input languages. NDEF files describe the structure of a node model,
+optional NIMPL files add implementation-only fields and policies, and backend map files connect
+otherwise external attribute types to a generation backend. NDEF does not assign a
+target-language representation, and the map language preserves target type spellings without
+interpreting them. The currently implemented [C++ backend](cpp_backend.md) defines how the
+composed inputs are represented.
 
 ## NDEF language reference
 
@@ -31,12 +32,12 @@ lines are allowed inside bodies.
 The language keywords are:
 
 ```text
-module node trait choice enum end with allwith value transient fixed
+module node trait choice enum end with allwith fixed
 ```
 
 `*`, `?`, `:`, `|`, and `,` are syntax operators or separators. Keywords are contextual in
-some name positions—`value`, for example, remains a legal field name—but keyword names should
-not be used as referenced types where they would be parsed as modifiers.
+some name positions, but keyword names should be avoided where their meaning could be
+ambiguous.
 
 ### Grammar overview
 
@@ -56,9 +57,7 @@ trait-list     = "with", name, { ",", name } ;
 trait          = "trait", name, newline,
                  { field }, "end", newline ;
 
-field          = name, ":",
-                 [ "fixed" ], [ "*" | "?" ], [ "value" ], [ "transient" ],
-                 name, newline ;
+field          = name, ":", [ "fixed" ], [ "*" | "?" ], name, newline ;
 
 choice         = "choice", name, [ all-trait-list ], newline,
                  option-list, newline, "end", newline ;
@@ -100,33 +99,27 @@ field types.
 
 #### Field modifiers
 
-Modifiers have the fixed order shown below:
+Cardinality modifiers have the fixed order shown below:
 
 ```text
-field: [fixed] [* | ?] [value] [transient] Type
+field: [fixed] [* | ?] Type
 ```
 
 - `*` makes a field repeated.
 - `fixed` marks a repeated field whose element count must be preserved by structural
   transformations. It is valid only together with `*`.
 - `?` makes a field optional. `*` and `?` are mutually exclusive.
-- `value` requests value storage for node and choice fields instead of the backend's default
-  relationship representation. Backend-mapped types and enums are already values, so the
-  modifier has no additional effect on them.
-- `transient` keeps the field in the generated in-memory model but excludes it from structural
-  dumping, visiting, and transformation.
 
 Examples:
 
 ```text
 names: *identifier
 arguments: fixed *Expr
-metadata: ?value Metadata
-function_scope: transient scope
+metadata: ?Metadata
 ```
 
-The concrete representation of repetition, optionality, value storage, and ordinary node
-relationships is defined by each backend.
+The concrete representation of repetition, optionality, and ordinary node relationships is
+defined by each backend. Storage and traversal policies belong in NIMPL rather than NDEF.
 
 ### Choices
 
@@ -192,6 +185,7 @@ Semantic analysis rejects:
 - Invalid modifier combinations.
 - Cyclic choices and recursive by-value node dependencies.
 - Field collisions introduced through traits.
+- Unknown implementation-policy targets and unsupported or conflicting implementation policies.
 
 A field type that is neither declared in the NDEF module nor provided by the backend map is
 unknown. The analyzer cannot distinguish a misspelled declaration from a missing backend
@@ -201,6 +195,80 @@ mapping. Backends may impose additional naming and representation restrictions.
 
 NDEF files do not declare a language version. Version syntax is deliberately deferred because
 the format currently has limited distribution and no demonstrated compatibility need.
+
+## NIMPL language reference
+
+### Files and discovery
+
+An implementation-definition file uses the `.nimpl` suffix. When Silwright loads `<name>.ndef`,
+it automatically composes an optional `<name>.nimpl` from the same directory before validation
+and generation. The file begins with `implementation for <module>`, whose module name must match
+the NDEF module.
+
+NIMPL comments use the same `//` line-comment syntax as NDEF.
+
+### Grammar overview
+
+```text
+file               = { newline }, implementation, newline, { section } ;
+implementation     = "implementation", "for", name ;
+section            = add-fields | policy-application ;
+add-fields         = "add", "fields", newline,
+                     { qualified-field }, "end", newline ;
+qualified-field    = name, ".", field ;
+policy-application = "apply", policy, { ",", policy }, "for", newline,
+                     { field-reference }, "end", newline ;
+field-reference    = name, ".", name, newline ;
+policy             = name, ":", name ;
+```
+
+Blank lines and comment-only lines are accepted between entries in section bodies.
+
+### Added fields
+
+`add fields` introduces strongly typed implementation-only fields on nodes or traits:
+
+```text
+add fields
+    FunctionDefinition.function_scope: scope
+    FunctionDefinition.parent: Module
+end
+```
+
+Added fields support the same `fixed`, `*`, and `?` cardinality syntax as NDEF fields. They are
+generated as ordinary members but are excluded from structural dumping, visiting, and
+transformation. Field owners and field types are resolved after the NDEF and backend map are
+composed; unknown owners, duplicate fields, and unknown types are errors.
+
+### Field policies
+
+`apply` assigns one or more implementation policies to qualified fields. A policy can target an
+NDEF field or a field introduced earlier by `add fields`:
+
+```text
+apply storage:value, traversal:skip for
+    Place.base
+    Place.projection
+end
+
+apply storage:weak for
+    FunctionDefinition.parent
+end
+```
+
+The supported policies are:
+
+- `storage:value` stores a node or choice directly instead of using the backend's default owning
+  relationship representation. Structured value fields must currently also use
+  `traversal:skip`.
+- `storage:weak` stores a non-owning reference to a node or choice. It is mutually exclusive
+  with `storage:value`, and structured weak fields must currently also use `traversal:skip`.
+  An added field already skips traversal, so backlinks introduced with `add fields` need only
+  the weak-storage application.
+- `traversal:skip` excludes a field from generated visitors and transformers. It does not by
+  itself exclude an NDEF field from structural dumping.
+
+Unknown policies and unknown field references are errors.
 
 ## Backend map language reference
 

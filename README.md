@@ -44,7 +44,8 @@ Generate C++ from the example node definition:
 uv run silwright examples/simple_lang.ndef
 ```
 
-The command automatically loads the required `backend_cpp.map` from the same directory, then
+The command automatically loads the required `backend_cpp.map` and optional matching `.nimpl`
+from the same directory, then
 writes the model `.hpp`/`.cpp`, dump `_dump.hpp`/`_dump.ipp`/`_dump.cpp`, visitor
 `_visitor.hpp`/`_visitor.cpp`, and transformer `_transformer.hpp`/`_transformer.cpp` files
 beside `simple_lang.ndef`. Existing generated output files are replaced. Known syntax,
@@ -95,15 +96,31 @@ node BinaryExpression
 end
 
 node FunctionDefinition
-    head: value FunctionHead
+    head: FunctionHead
     code: *Expr
 end
 ```
 
+Implementation-only fields and policies live in the matching `.nimpl` file. For example, a
+non-owning backlink can be added without making it part of the structural NDEF model:
+
+```text
+implementation for expressions
+
+add fields
+    FunctionDefinition.parent: Module
+end
+
+apply storage:weak for
+    FunctionDefinition.parent
+end
+```
+
 Nodes, traits, choices, enums, field modifiers, and backend-map files are specified in the
-[language reference](docs/language-reference.md). See `examples/simple_lang.ndef` and
-`examples/backend_cpp.map` for complete inputs. Their C++ interpretation and the end-to-end
-example are described in the [C++ backend reference](docs/cpp_backend.md).
+[language reference](docs/language-reference.md). See `examples/simple_lang.ndef`,
+`examples/simple_lang.nimpl`, and `examples/backend_cpp.map` for complete inputs. Their C++
+interpretation and the end-to-end example are described in the
+[C++ backend reference](docs/cpp_backend.md).
 
 ## Development setup
 

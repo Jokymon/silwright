@@ -7,8 +7,9 @@ the input languages are documented in the [language reference](language-referenc
 ## Inputs and generated files
 
 The current command-line workflow selects the C++ backend statically. For a definition such as
-`simple_lang.ndef`, it requires `backend_cpp.map` in the same directory. Dynamic backend
-selection and alternative map filenames are not currently supported.
+`simple_lang.ndef`, it requires `backend_cpp.map` in the same directory and automatically loads
+an optional sibling `simple_lang.nimpl`. Dynamic backend selection and alternative map filenames
+are not currently supported.
 
 ```shell
 uv run silwright examples/simple_lang.ndef
@@ -24,14 +25,15 @@ Generation writes these files beside the definition, using the `.ndef` basename:
 Existing generated outputs are replaced. Generated C++ requires C++20; in particular, choices
 and dump customization use `std::variant` and C++20 constraints.
 
-The complete example consists of `examples/simple_lang.ndef`, `examples/backend_cpp.map`, and
-`examples/simple_lang_main.cpp`. The example program constructs a function definition and
-writes its YAML-like dump to `std::cout`. `examples/CMakeLists.txt` defines the C++20
+The complete example consists of `examples/simple_lang.ndef`, `examples/simple_lang.nimpl`,
+`examples/backend_cpp.map`, and `examples/simple_lang_main.cpp`. The example program constructs
+a module with function definitions and writes its YAML-like dump to `std::cout`.
+`examples/CMakeLists.txt` defines the C++20
 `simple_lang_example` executable from the example and generated translation units. These files
 are currently a proof of concept; generated C++ is not yet compiled by the automated project
 checks.
 
-## NDEF-to-C++ mapping overview
+## Composed-model-to-C++ mapping overview
 
 Definition names are converted from CamelCase to snake_case. Acronym boundaries are preserved;
 for example, `HTTPServer` becomes `http_server`. Field names and enum-entry spellings are not
@@ -49,16 +51,20 @@ changed.
 | Backend-mapped type | The C++ type spelling from `backend_cpp.map`, emitted verbatim. |
 | Ordinary enum field | The generated `name_t` value type. |
 | Ordinary node or choice field | `std::unique_ptr<T>`. |
-| `value Type` | A node or choice stored directly as `T` instead of `std::unique_ptr<T>`. |
+| NIMPL `storage:value` | A node or choice stored directly as `T` instead of `std::unique_ptr<T>`. |
+| NIMPL `storage:weak` | A node or choice stored as a non-owning `T*`, initialized to `nullptr`. |
 | `*Type` | `std::vector<T>` around the otherwise generated representation. |
 | Repeated pointer-backed choice | Generated `choice_list` alias for `std::vector<std::unique_ptr<choice>>`. |
 | `fixed *Type` | The same storage as `*Type`, with element-count preservation enforced by transformers. |
-| `?Type` | `std::optional<T>` for mapped, enum, and `value` types; pointer-backed node and choice fields remain `std::unique_ptr<T>`. |
-| `transient Type` | A normal C++ member omitted from generated dumping, visiting, and transformation. |
+| `?Type` | `std::optional<T>` for mapped, enum, and `storage:value` types; pointer-backed node and choice fields retain their pointer representation. |
+| NIMPL `add fields` | Normal C++ members omitted from generated dumping, visiting, and transformation. |
+| NIMPL `traversal:skip` | A field omitted from generated visiting and transformation. |
 
-Built-in and enum fields already have value representation, so applying `value` to them has no
-additional effect. Modifiers compose: for example, `*value Parameter` becomes
-`std::vector<parameter>`, while `?value Metadata` becomes `std::optional<metadata>`.
+Built-in and enum fields already have value representation, so applying `storage:value` to them
+has no additional effect. Policies compose with NDEF cardinality: for example, a repeated
+`Parameter` field using `storage:value` becomes `std::vector<parameter>`. A repeated weak field
+becomes `std::vector<T*>`; optional weak fields remain `T*` because null already represents
+absence. The application must ensure that every weak pointee outlives its references.
 
 ## Model declarations and ordering
 
@@ -118,11 +124,11 @@ Each module generates an external mutable `visitor` class:
 - Public `visit(T&)` overloads provide node and choice entry points.
 - Choice visits dispatch with `std::visit`.
 - Node visits call virtual `enter(T&)`, traverse children, and then call virtual `leave(T&)`.
-- Only non-`value`, non-`transient` node and choice fields are traversed. Trait fields are not
-  traversed.
+- Only owning node and choice fields without `traversal:skip` are traversed. Trait fields and
+  implementation-added fields are not traversed.
 - Null pointers are skipped; repeated pointer fields visit every non-null element.
-- Definitions used exclusively through `value` or `transient` contexts are omitted, while
-  unreferenced definitions remain available as roots.
+- Definitions used exclusively through value, weak, skipped, or implementation-only contexts
+  are omitted, while unreferenced definitions remain available as roots.
 
 For every visitable choice, protected `replace_<choice>(...)` helpers accept either one
 `std::unique_ptr<choice>` or a choice-list replacement. The visitor consumes replacement state
@@ -144,8 +150,8 @@ Each module generates an external mutable bottom-up `transformer` class:
 - Other pointer-backed nodes use `visit_single(T&)` and return `std::unique_ptr<T>`.
 - Default hooks move the rewritten node into a new owning pointer, or into a one-element list
   for multiple-capable nodes.
-- Only non-`value`, non-`transient` node and choice fields are rewritten. Trait fields are not
-  traversed, matching the visitor.
+- Only owning node and choice fields without `traversal:skip` are rewritten. Trait fields and
+  implementation-added fields are not traversed, matching the visitor.
 
 If a concrete node is a direct alternative of a transformable choice, its rewrite and hook
 return type is promoted to that choice type. This allows replacing the node with any alternative
@@ -174,7 +180,7 @@ Generated `dump` overloads produce a YAML-like structural representation:
 - Strings are quoted and escaped.
 - Enums emit their original entry names.
 - Trait fields are flattened into the node object.
-- Transient fields are omitted.
+- Implementation-added fields are omitted.
 
 Strict YAML compatibility is not guaranteed. Dump declarations live in `_dump.hpp`; template
 implementations live in `_dump.ipp`, which the header includes; `_dump.cpp` is the conventional
@@ -194,4 +200,6 @@ In addition to the language-level checks, the C++ backend rejects:
   collisions.
 - Collisions with reserved generated names such as `visitor` and `transformer`.
 - Structured value fields in traits.
+- Weak storage on fields that do not reference nodes or choices, conflicting value and weak
+  storage policies, and structured value or weak fields without skipped traversal.
 - Dependency cycles that cannot be represented using C++ declarations.
