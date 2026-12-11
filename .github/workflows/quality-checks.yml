@@ -35,6 +35,31 @@ jobs:
       - name: Run strict Mypy checks
         run: uv run --no-sync mypy
 
+      - name: Build source and wheel distributions
+        run: uv build --clear
+
+      - name: Smoke-test wheel installation
+        shell: bash
+        run: |
+          smoke_dir="$(mktemp -d)"
+          uv venv --python 3.14 "${smoke_dir}"
+          uv pip install --python "${smoke_dir}/bin/python" dist/*.whl
+          (
+            cd "${smoke_dir}"
+            "${smoke_dir}/bin/silwright" --version
+          )
+
+      - name: Smoke-test source distribution installation
+        shell: bash
+        run: |
+          smoke_dir="$(mktemp -d)"
+          uv venv --python 3.14 "${smoke_dir}"
+          uv pip install --python "${smoke_dir}/bin/python" dist/*.tar.gz
+          (
+            cd "${smoke_dir}"
+            "${smoke_dir}/bin/silwright" --version
+          )
+
   vscode-extension:
     name: VS Code extension tests
     runs-on: ubuntu-latest

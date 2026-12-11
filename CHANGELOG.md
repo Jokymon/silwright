@@ -9,6 +9,8 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 
 ### Added
 
+- Build wheel and source distributions in continuous integration and smoke-test clean
+  installations of both artifacts in the quality-check workflow.
 - Add a Docker build and run workflow for the C++ example.
 - Add `silwright --version` to print the installed package version.
 - Report when the CLI uses default policies because the sibling `.nimpl` file is missing.

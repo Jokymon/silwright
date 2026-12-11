@@ -42,7 +42,7 @@ jobs:
           fi
 
       - name: Build source and wheel distributions
-        run: uv build
+        run: uv build --clear
 
       - name: Store distribution packages
         uses: actions/upload-artifact@v5
