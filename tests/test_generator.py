@@ -83,6 +83,33 @@ def test_generate_cpp_separates_struct_definitions_with_empty_line() -> None:
     assert "struct first {\n\n};\n\nstruct second {\n\n};\n\nstruct third {" in header
 
 
+def test_generate_cpp_qualifies_type_names_hidden_by_members() -> None:
+    parsed = ParsedDefinitionFile(
+        Module(
+            "example",
+            (
+                Node("Leaf"),
+                Choice("Expr", ("Leaf",)),
+                Node(
+                    "Block",
+                    (
+                        Field("first", "Expr"),
+                        Field("expr", "Expr"),
+                        Field("expr_list", "Expr", multiple=True),
+                    ),
+                ),
+            ),
+        ),
+        (),
+    )
+
+    header = generate_cpp(parsed, "example.hpp").header
+
+    assert "std::unique_ptr<::example::expr> first;" in header
+    assert "std::unique_ptr<::example::expr> expr;" in header
+    assert "::example::expr_list expr_list;" in header
+
+
 def test_generate_cpp_adds_list_alias_for_repeated_pointer_choice() -> None:
     parsed = ParsedDefinitionFile(
         Module(

@@ -90,7 +90,7 @@ def test_analysis_applies_implementation_fields_and_policies() -> None:
         Field("scope", "scope", implementation_only=True, traversal_skip=True),
     )
     header = generate_cpp(validated, "syntax.hpp").header
-    assert "child child;" in header
+    assert "::syntax::child child;" in header
     assert "scope_type scope;" in header
 
 
@@ -214,7 +214,7 @@ def test_analysis_applies_weak_storage_to_added_backlink() -> None:
             weak_pointer=True,
         ),
     )
-    assert "parent* parent = nullptr;" in generate_cpp(
+    assert "::syntax::parent* parent = nullptr;" in generate_cpp(
         validated, "syntax.hpp"
     ).header
 

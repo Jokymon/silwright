@@ -42,11 +42,26 @@ to its containing function, and dumps a rewritten function to `std::cout`.
 `examples/CMakeLists.txt` builds the `simple_lang_example` executable from the example and
 generated translation units.
 
+### Build and run the example in Docker
+
+Run these commands from the repository root with a Linux Docker engine:
+
+```shell
+docker build --tag silwright-cpp-example examples
+docker run --rm silwright-cpp-example
+```
+
+The image compiles the checked-in C++ sources with GCC, CMake, and Ninja on Debian.
+The second command runs the example and prints its YAML-like dump. These same commands
+can be used in a CI job to check compilation and execution. To test generator changes,
+regenerate the example before building the image.
+
 ## Composed-model-to-C++ mapping overview
 
 Definition names are converted from CamelCase to snake_case. Acronym boundaries are preserved;
 for example, `HTTPServer` becomes `http_server`. Field names and enum-entry spellings are not
-changed.
+changed. Generated member type names are namespace-qualified when a field in the same struct
+would hide the type name.
 
 | Input concept | Generated C++ representation or behavior |
 | --- | --- |

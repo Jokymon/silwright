@@ -177,7 +177,7 @@ struct break_statement {
 };
 
 struct unary_expression {
-    std::unique_ptr<expr> expr;
+    std::unique_ptr<::lir::expr> expr;
     type_id assigned_type;
 };
 
@@ -202,7 +202,7 @@ struct function_definition : public attributes {
 
 struct import_definition : public location {
     std::string ns_name;
-    function_head function_head;
+    ::lir::function_head function_head;
     std::optional<std::string> alias;
 };
 

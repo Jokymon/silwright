@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 
 ### Added
 
+- Add a Docker build and run workflow for the C++ example.
 - Add `silwright --version` to print the installed package version.
 - Report when the CLI uses default policies because the sibling `.nimpl` file is missing.
 - Add VS Code syntax highlighting and definition navigation for `.nimpl` files.
@@ -17,6 +18,10 @@ The project follows [Semantic Versioning](https://semver.org/). Releases are ide
 - Add optional `.nimpl` files for implementation-only fields and the `storage:value` and
   `traversal:skip` field policies, including comma-separated application of multiple policies
   to the same fields, separating C++ representation concerns from NDEF structure.
+
+### Fixed
+
+- Qualify generated C++ type names hidden by member names so the model compiles with GCC.
 
 ## [0.6.0] - 2026-10-23
 

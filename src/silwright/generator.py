@@ -45,7 +45,7 @@ def generate_cpp(
     if traits:
         sections.append(
             "\n\n".join(
-                _render_struct(item.name, item.fields, declarations, mappings)
+                _render_struct(module.name, item.name, item.fields, declarations, mappings)
                 for item in traits
             )
         )
@@ -65,6 +65,7 @@ def generate_cpp(
         sections.append(
             "\n\n".join(
                 _render_struct(
+                    module.name,
                     item.name,
                     item.fields,
                     declarations,
@@ -188,12 +189,20 @@ const Trait& as_trait(const std::variant<Alternatives...>& value) {
 
 
 def _render_struct(
+    namespace: str,
     name: str,
     fields_to_render: tuple[Field, ...],
     declarations: dict[str, Node | Trait | Choice | Enum],
     mappings: dict[str, str],
     traits: tuple[str, ...] = (),
 ) -> str:
+    member_names = {field.name for field in fields_to_render}
+
+    def qualify_if_hidden(type_name: str) -> str:
+        if type_name in member_names:
+            return f"::{namespace}::{type_name}"
+        return type_name
+
     fields: list[str] = []
     for field in fields_to_render:
         pointer_backed = False
@@ -202,9 +211,9 @@ def _render_struct(
         else:
             target = declarations.get(field.type_name)
             if isinstance(target, Enum):
-                field_type = f"{cpp_name(target.name)}_t"
+                field_type = qualify_if_hidden(f"{cpp_name(target.name)}_t")
             elif isinstance(target, (Node, Choice)):
-                named_type = cpp_name(target.name)
+                named_type = qualify_if_hidden(cpp_name(target.name))
                 pointer_backed = not field.by_value
                 if field.by_value:
                     field_type = named_type
@@ -220,7 +229,7 @@ def _render_struct(
             and not field.weak_pointer
             and isinstance(declarations.get(field.type_name), Choice)
         ):
-            field_type = f"{cpp_name(field.type_name)}_list"
+            field_type = qualify_if_hidden(f"{cpp_name(field.type_name)}_list")
         elif field.multiple:
             field_type = f"std::vector<{field_type}>"
         elif field.optional and not pointer_backed:
