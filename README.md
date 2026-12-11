@@ -204,11 +204,11 @@ change. The built `site/` directory is local output and is not version controlle
 Python package releases use `v<version>` tags and are independent of VS Code extension
 releases. Before creating a release, update the version in `pyproject.toml`, move the relevant
 entries in `CHANGELOG.md` into a matching version section, and commit both changes. Then create
-and push the matching tag; for version 0.1.0 this is:
+and push the matching tag; for version 0.7.0 this is:
 
 ```shell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 The release workflow verifies that the tag, project version, and changelog agree before it
@@ -218,11 +218,11 @@ VS Code extension releases use `vscode-v<version>` tags and are independent of P
 releases. Before creating a release, update the `version` in
 `vscode/silwright-ndef-language-support/package.json`, move the relevant entries in
 `vscode/silwright-ndef-language-support/CHANGELOG.md` into a matching version section, and
-commit those changes. Then create and push the matching tag; for version 0.7.0 this is:
+commit those changes. Then create and push the matching tag; for version 0.11.0 this is:
 
 ```shell
-git tag vscode-v0.7.0
-git push origin vscode-v0.7.0
+git tag vscode-v0.11.0
+git push origin vscode-v0.11.0
 ```
 
 The VS Code extension release workflow runs the tests, packages the `.vsix`, and attaches it

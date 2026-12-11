@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-11
+
 ### Added
 
 - Add NIMPL syntax highlighting and Go to Definition for policy field references and added-field
